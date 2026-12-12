@@ -31,14 +31,14 @@ export const CONTRACTS = {
     paperTitle: 'PREPRINT 00-A // BITS & XOR CANCELLATION',
     paperFieldNotes: `
       <h3>No Formulas Needed — Just Light Switches</h3>
-      <p>Every character inside a computer is just <strong>8 tiny light switches</strong> (bits) worth <code>128, 64, 32, 16, 8, 4, 2, 1</code>.</p>
-      <p>The courier scrambled this broadcast with <strong>XOR (<code>^</code>)</strong>: wherever the secret key has a <code>1</code>, it flips the message switch. Wherever the key has a <code>0</code>, it leaves the switch alone.</p>
+      <p>Every character inside a computer is just <button class="codex-link" data-codex="bits">8 tiny light switches (bits)</button> worth <code>128, 64, 32, 16, 8, 4, 2, 1</code>.</p>
+      <p>The courier scrambled this broadcast with <button class="codex-link" data-codex="xor">XOR (^)</button>: wherever the secret key has a <code>1</code>, it flips the message switch. Wherever the key has a <code>0</code>, it leaves the switch alone.</p>
       <p class="highlight"><strong>The Superpower:</strong> Flip a light switch twice and it goes right back where it started! So applying the same key twice cancels itself completely.</p>
       <p>Try flipping the 8 glowing switches below—or use the leaked tip that Meridian beacons always begin with <code>'N'</code>.</p>
     `,
     paperRigour: `
       <h3>Theorem 1.1 — Self-Inverse Property of $(\\mathbb{F}_2^8, \\oplus)$</h3>
-      <p>For all bytes $m, k \\in \\{0,1\\}^8$, bitwise exclusive-OR forms an abelian group where every element is its own inverse:</p>
+      <p>For all <button class="codex-link" data-codex="bits">8-bit bytes</button> $m, k \\in \\{0,1\\}^8$, bitwise <button class="codex-link" data-codex="xor">exclusive-OR</button> forms an abelian group where every element is its own inverse:</p>
       <div class="eq-box">(m ⊕ k) ⊕ k = m ⊕ (k ⊕ k) = m ⊕ 0 = m</div>
       <p><strong>Known-Plaintext Collapse:</strong> Given ciphertext byte $c_0 = m_0 \\oplus k$ and known crib $m_0$, key recovery drops from $\\mathcal{O}(2^8)$ brute-force trials to a single $\\mathcal{O}(1)$ operation:</p>
       <div class="eq-box">k = c₀ ⊕ m₀ = ${hex2(C1_CIPHER[0])} ⊕ ${hex2(C1_PLAIN.charCodeAt(0))}</div>
@@ -79,15 +79,15 @@ oracle.submit(key)
     paperTitle: 'PREPRINT 01-B // CLOCK ADDITION & CARRIES',
     paperFieldNotes: `
       <h3>Why Modern Ciphers Mix XOR With Clock Addition</h3>
-      <p>With XOR alone, flipping one bit never affects any neighboring bit—too predictable! So ciphers like <strong>Speck</strong> add numbers on an <strong>8-bit odometer (mod 256)</strong>.</p>
-      <p>Just like adding <code>7 + 5 = 12</code> carries a <code>1</code> into the tens column, adding binary bits triggers <strong>molten carry sparks</strong> that ripple leftward across neighboring bits.</p>
+      <p>With <button class="codex-link" data-codex="xor">XOR</button> alone, flipping one bit never affects any neighboring bit—too predictable! So ciphers like <button class="codex-link" data-codex="speck">Speck</button> add numbers on an <button class="codex-link" data-codex="mod">8-bit odometer (mod 256)</button>.</p>
+      <p>Just like adding <code>7 + 5 = 12</code> carries a <code>1</code> into the tens column, adding binary bits triggers <button class="codex-link" data-codex="carries">molten carry sparks</button> that ripple leftward across neighboring bits.</p>
       <p class="highlight"><strong>Look Closely at the Edge of the Clock:</strong> Probe each bit <code>b0</code> through <code>b7</code>. There is ONE special bit whose carry has nowhere left to go—it falls cleanly off the 8-bit odometer!</p>
     `,
     paperRigour: `
       <h3>Proposition 2.3 — MSB Free Differential in $(\\mathbb{Z}_{2^w}, +)$</h3>
-      <p>Let $\\Delta = 2^{w-1} = \\texttt{0x80}$ (most significant bit) for word width $w = 8$. For every $a, b \\in \\mathbb{Z}_{2^8}$:</p>
+      <p>Let $\\Delta = 2^{w-1} = \\texttt{0x80}$ (most significant bit) in <button class="codex-link" data-codex="mod">modular arithmetic</button> for width $w = 8$. For every $a, b \\in \\mathbb{Z}_{2^8}$:</p>
       <div class="eq-box">((a ⊕ 0x80) + b) mod 2⁸ = ((a + b) mod 2⁸) ⊕ 0x80</div>
-      <p>Because bit $w-1$ has no higher bit inside $\\mathbb{Z}_{2^w}$, its carry is discarded modulo $2^w$. Thus the Lipmaa–Moriai XOR-differential probability is exactly:</p>
+      <p>Because bit $w-1$ has no higher bit inside $\\mathbb{Z}_{2^w}$, its <button class="codex-link" data-codex="carries">carry</button> is discarded modulo $2^w$. Thus the Lipmaa–Moriai XOR-differential probability is exactly:</p>
       <div class="eq-box">xdp⁺(0x80, 0 → 0x80) = 65536 / 65536 = 1.000</div>
     `,
     marginNote: '"This single trick—the silent top bit—is the exact crack cryptanalysts use to slip differences straight into ARX ciphers like Speck32/64." — V.',
@@ -131,23 +131,24 @@ oracle.submit(best_dx)
     objective: `Recover the real 16-bit Speck32/64 round key k₀ from plaintext (${hex4(C3_X0)}, ${hex4(C3_Y0)}) → ciphertext (${hex4(C3_X1)}, ${hex4(C3_Y1)}).`,
     paperTitle: 'PREPRINT 03-C // HALF-TRANSPARENT SPECK32/64',
     paperFieldNotes: `
-      <h3>Meet a Real Cipher: Speck32/64</h3>
+      <h3>Meet a Real Cipher: <button class="codex-link" data-codex="speck">Speck32/64</button></h3>
       <p>Every Speck32/64 round takes two 16-bit words <code>(x, y)</code> and runs 4 fast steps you already understand:</p>
       <ol>
-        <li>Rotate <code>x</code> right by 7 bits: <code>ROR7(x)</code></li>
-        <li>Clock-add <code>y</code> mod <code>65536</code>: <code>(ROR7(x) + y) &amp; 0xFFFF</code></li>
-        <li>Scramble with secret key <code>k₀</code>: <code>^ k₀</code></li>
+        <li><button class="codex-link" data-codex="rotate">Rotate <code>x</code> right by 7 bits</button>: <code>ROR7(x)</code></li>
+        <li><button class="codex-link" data-codex="mod">Clock-add <code>y</code> mod 65536</button>: <code>(ROR7(x) + y) &amp; 0xFFFF</code></li>
+        <li>Scramble with secret key <code>k₀</code> via <button class="codex-link" data-codex="xor">XOR</button>: <code>^ k₀</code></li>
         <li>Rotate <code>y</code> left by 2 bits and XOR with the new <code>x'</code></li>
       </ol>
       <p class="highlight"><strong>The Glass Ceiling:</strong> Steps 1 and 2 don't use the secret key AT ALL! Compute the pre-key value yourself—then use Contract 01's XOR-cancel trick against <code>x'</code> to peel <code>k₀</code> right off the chip.</p>
+      <p>Curious what happens across 2 to 14 rounds? Peek at <button class="codex-link frontier" data-codex="multiround">Frontier: Multi-Round Trails</button>.</p>
     `,
     paperRigour: `
       <h3>Observation 15.2 — Invertibility &amp; Last-Round Transparency</h3>
-      <p>One round of Speck32/64 is the bijection $R_k : (\\mathbb{Z}_{2^{16}})^2 \\to (\\mathbb{Z}_{2^{16}})^2$:</p>
+      <p>One round of <button class="codex-link" data-codex="speck">Speck32/64</button> is the bijection $R_k : (\\mathbb{Z}_{2^{16}})^2 \\to (\\mathbb{Z}_{2^{16}})^2$ combining <button class="codex-link" data-codex="rotate">circular rotation</button>, <button class="codex-link" data-codex="mod">modular addition</button>, and <button class="codex-link" data-codex="xor">XOR</button>:</p>
       <div class="eq-box">x₁ = ((ROR₇(x₀) + y₀) mod 2¹⁶) ⊕ k₀<br/>y₁ = ROL₂(y₀) ⊕ x₁</div>
       <p>Because the ARX mixing $A(x_0, y_0) = (\\mathrm{ROR}_7(x_0) + y_0) \\bmod 2^{16}$ is keyless, a single known pair uniquely determines the 16-bit subkey in $\\mathcal{O}(1)$ instead of $2^{16}$ trials:</p>
       <div class="eq-box">k₀ = ((ROR₇(x₀) + y₀) mod 2¹⁶) ⊕ x₁</div>
-      <p><em>Bridge to 14-Round Endgame:</em> Notice also that any XOR difference $(\\Delta x_0, \\Delta y_0)$ cancels $k_0$ at step 3—making the final round half-transparent for differential distinguishers (Paper 1 &amp; Seed 79500).</p>
+      <p><em>Bridge to 14-Round Endgame:</em> Explore <button class="codex-link frontier" data-codex="multiround">Multi-Round Trails &amp; Seed 79500</button> to see how differences bypass $k_0$ across multiple rounds.</p>
     `,
     marginNote: '"You just went from flipping light switches to cracking a real NSA-designed 16-bit ARX round key. Next act: 2+ rounds where you can\'t see the middle—that\'s where OP-02\'s top-bit trick shines." — V.',
     starterPython: `# Real Python 3 — 1-Round Speck32/64 Key Recovery

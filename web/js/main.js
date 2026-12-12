@@ -13,6 +13,7 @@ import {
   bin8
 } from './crypto.js';
 import { runPythonExploit } from './pythonRunner.js';
+import { CodexController } from './codex.js';
 
 const appState = {
   contractId: 'xor',
@@ -39,6 +40,7 @@ const appEl = $('app');
 const scene3d = new VaultScene3D($('threeContainer'));
 const audio = new CyberAudioEngine();
 const osc = new SignalOscilloscope($('oscCanvas'));
+const codex = new CodexController(audio);
 
 function logTerminal(lines, clear = false) {
   const el = $('terminalLog');
@@ -131,6 +133,13 @@ function renderPaper() {
 
   $('btnFieldNotes').classList.toggle('active', appState.paperMode === 'field');
   $('btnRigour').classList.toggle('active', appState.paperMode === 'rigour');
+
+  // Wire inline glowing Codex wiki links inside NOTES / RIGOUR
+  $('paperHtml').querySelectorAll('[data-codex]').forEach(link => {
+    link.addEventListener('click', () => {
+      codex.open(link.dataset.codex, appState.paperMode === 'rigour' ? 'rigour' : 'intuition');
+    });
+  });
 }
 
 function renderProbeDock() {
@@ -622,6 +631,10 @@ $('btnModePython').addEventListener('click', () => { appState.workbenchMode = 'p
 $('btnBridgePython').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; audio.playClick(600, 0.08); renderAll(); });
 $('btnDesktopView').addEventListener('click', () => { appState.pocketPreview = false; renderAll(); });
 $('btnMobileView').addEventListener('click', () => { appState.pocketPreview = true; renderAll(); });
+$('btnCodex').addEventListener('click', () => {
+  const defaultTopic = appState.contractId === 'xor' ? 'bits' : appState.contractId === 'carry' ? 'carries' : 'speck';
+  codex.open(defaultTopic, appState.paperMode === 'rigour' ? 'rigour' : 'intuition');
+});
 $('btnSynth').addEventListener('click', () => {
   const on = audio.toggle();
   $('synthLabel').textContent = on ? 'SYNTH: LIVE' : 'SYNTH: OFF';
