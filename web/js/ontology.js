@@ -34,12 +34,16 @@ export const OP_TAXONOMY = {
   bayes:    { pillar: 'SYMMETRIC',         tier: 3, requires: ['trail'],            teaches: ['bayes'] },
   pohlig:   { pillar: 'PUBLIC_KEY',        tier: 3, requires: ['bsgs'],             teaches: ['pohlig'] },
   hastad:   { pillar: 'PUBLIC_KEY',        tier: 3, requires: ['fermat'],           teaches: ['hastad'] },
+  ecc:      { pillar: 'PUBLIC_KEY',        tier: 3, requires: ['pohlig', 'ecdsa'],  teaches: ['ecc'] },
   cpa:      { pillar: 'HARDWARE_RESEARCH', tier: 3, requires: ['timing', 'bayes'],  teaches: ['cpa'] },
   bellcore: { pillar: 'HARDWARE_RESEARCH', tier: 3, requires: ['fermat'],           teaches: ['bellcore'] },
   lattice:  { pillar: 'LATTICE_PQC',       tier: 3, requires: ['bsgs'],             teaches: ['lattice'] },
   lwe:      { pillar: 'LATTICE_PQC',       tier: 4, requires: ['lattice'],          teaches: ['lwe'] },
+  hnp:      { pillar: 'LATTICE_PQC',       tier: 4, requires: ['lattice', 'ecdsa'], teaches: ['hnp'] },
+  sattrail: { pillar: 'SYMMETRIC',         tier: 4, requires: ['trail', 'integral'],teaches: ['sattrail'] },
   walsh:    { pillar: 'SYMMETRIC',         tier: 4, requires: ['bayes', 'linear'],  teaches: ['walsh'] },
-  audit:    { pillar: 'HARDWARE_RESEARCH', tier: 4, requires: ['trail', 'bayes'],   teaches: ['audit'] }
+  audit:    { pillar: 'HARDWARE_RESEARCH', tier: 4, requires: ['trail', 'bayes'],   teaches: ['audit'] },
+  lean:     { pillar: 'HARDWARE_RESEARCH', tier: 4, requires: ['walsh', 'audit'],   teaches: ['lean'] }
 };
 
 /**

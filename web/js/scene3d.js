@@ -28,16 +28,16 @@ function createGlowTexture() {
 
 function drawPlaqueText(ctx, w, h, text, colorHex) {
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(5, 12, 22, 0.84)';
+  ctx.fillStyle = 'rgba(5, 12, 22, 0.88)';
   ctx.strokeStyle = colorHex;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.roundRect(6, 10, w - 12, h - 20, 6);
+  ctx.roundRect(6, 8, w - 12, h - 16, 10);
   ctx.fill();
   ctx.stroke();
-  let fontSize = 21;
+  let fontSize = w < 280 ? 34 : 26;
   ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  while (ctx.measureText(text).width > w - 34 && fontSize > 13) {
+  while (ctx.measureText(text).width > w - 32 && fontSize > 14) {
     fontSize -= 1;
     ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
   }
@@ -48,9 +48,10 @@ function drawPlaqueText(ctx, w, h, text, colorHex) {
 }
 
 function createHologramPlaque(text, colorHex = '#00F0FF', scaleW = 1.15) {
+  const isCompact = scaleW < 1.5;
   const c = document.createElement('canvas');
-  c.width = 380;
-  c.height = 64;
+  c.width = isCompact ? 220 : 440;
+  c.height = 92;
   const ctx = c.getContext('2d');
   drawPlaqueText(ctx, c.width, c.height, text, colorHex);
   const tex = new THREE.CanvasTexture(c);
@@ -63,7 +64,7 @@ function createHologramPlaque(text, colorHex = '#00F0FF', scaleW = 1.15) {
       blending: THREE.AdditiveBlending
     })
   );
-  sprite.scale.set(scaleW, scaleW * (64 / 380), 1);
+  sprite.scale.set(scaleW, scaleW * (c.height / c.width), 1);
   sprite.userData = { canvas: c, ctx, tex };
   return sprite;
 }
@@ -92,6 +93,7 @@ export class VaultScene3D {
     this.yaw = 0.42;
     this.pitch = 0.26;
     this.distance = 6.8;
+    this.autoOrbit = true;
     this.dragging = false;
     this.pointerMoved = false;
     this.downX = 0;
@@ -231,6 +233,10 @@ export class VaultScene3D {
     this.hastadGroup = this.buildHastadAssembly();
     this.timingGroup = this.buildTimingAssembly();
     this.lweGroup = this.buildLweAssembly();
+    this.hnpGroup = this.buildHnpAssembly();
+    this.eccGroup = this.buildEccAssembly();
+    this.satGroup = this.buildSatTrailAssembly();
+    this.leanGroup = this.buildLeanAssembly();
 
     this.rootGroup.add(
       this.xorGroup,
@@ -253,7 +259,11 @@ export class VaultScene3D {
       this.pohligGroup,
       this.hastadGroup,
       this.timingGroup,
-      this.lweGroup
+      this.lweGroup,
+      this.hnpGroup,
+      this.eccGroup,
+      this.satGroup,
+      this.leanGroup
     );
   }
 
@@ -1124,7 +1134,7 @@ export class VaultScene3D {
       mesh.position.set(x, y, 0);
       const wire = new THREE.LineSegments(tileEdges, new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.65 }));
       mesh.add(wire);
-      mesh.userData = { wire, targetZ: 0 };
+      mesh.userData = { wire, targetZ: 0, pickable: true, kind: 'ecb-tile', index: i, label: `ECB BLOCK #${i} · CLICK TO CLUSTER` };
       group.add(mesh);
       this.ecbTiles.push(mesh);
     }
@@ -1246,6 +1256,7 @@ export class VaultScene3D {
 
       const lbl = createHologramPlaque(`CHIP ${String.fromCharCode(65 + i)}`, '#00F0FF', 1.15);
       lbl.position.set(x, 1.08, 0);
+      mesh.userData = { pickable: true, kind: 'integral-chip', index: i, label: `CHIP-${String.fromCharCode(65 + i)} · CLICK TO SATURATE ALL-SET` };
 
       group.add(mesh, lbl);
       this.intChips.push({ mesh, wire, ring, lbl });
@@ -1280,6 +1291,7 @@ export class VaultScene3D {
         new THREE.MeshBasicMaterial({ color: COL_AMBER })
       );
       notch.position.set(radii[idx], 0, 0);
+      ring.userData = { pickable: true, kind: 'pohlig-gear', index: idx, label: `GEAR mod ${m} · CLICK TO CRACK SUB-ORBIT` };
       holder.add(notch);
 
       holder.position.y = (idx - 1.5) * 0.34;
@@ -1440,6 +1452,168 @@ export class VaultScene3D {
   }
 
   // ===========================================================================
+  // 22. OP-23: 3D 6D-LLL Tesseract Hypercube Projection (Biased-Nonce ECDSA HNP)
+  // ===========================================================================
+  buildHnpAssembly() {
+    const group = new THREE.Group();
+    const outerGeo = new THREE.BoxGeometry(2.5, 2.5, 2.5);
+    const innerGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15);
+    this.hnpOuter = new THREE.LineSegments(
+      new THREE.EdgesGeometry(outerGeo),
+      new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending })
+    );
+    this.hnpInner = new THREE.Mesh(
+      innerGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x0a1c28, emissive: COL_CYAN, emissiveIntensity: 0.45, roughness: 0.16, metalness: 0.8, flatShading: true })
+    );
+    this.hnpInnerWire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(innerGeo),
+      new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+    );
+    this.hnpInner.add(this.hnpInnerWire);
+
+    // 8 tesseract struts connecting outer corners to inner corners
+    const strutPts = [];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      strutPts.push(new THREE.Vector3(sx * 1.25, sy * 1.25, sz * 1.25), new THREE.Vector3(sx * 0.575, sy * 0.575, sz * 0.575));
+    }
+    this.hnpStruts = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(strutPts),
+      new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending })
+    );
+
+    // Short-vector axis blazing through the tesseract once LLL collapses shear
+    this.hnpVector = new THREE.ArrowHelper(new THREE.Vector3(0.6, 0.7, 0.4).normalize(), new THREE.Vector3(-1.3, -1.2, -0.8), 2.9, COL_EMERALD, 0.34, 0.18);
+    this.hnpVector.visible = false;
+
+    this.hnpPlaque = createHologramPlaque('6×6 HNP LATTICE · 4 BIASED NONCES', '#FFB020', 2.55);
+    this.hnpPlaque.position.set(0, -1.92, 0);
+
+    group.add(this.hnpOuter, this.hnpInner, this.hnpStruts, this.hnpVector, this.hnpPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 23. OP-24: 3D Elliptic Curve F_101 + 3 Clickable Invalid-Curve Rings
+  // ===========================================================================
+  buildEccAssembly() {
+    const group = new THREE.Group();
+    // Main curve torus E: y^2 = x^3 + 2x + 3 (mod 101)
+    this.eccMain = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.04, 12, 72),
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending })
+    );
+    this.eccMain.rotation.x = Math.PI / 2;
+    group.add(this.eccMain);
+
+    this.eccOrbits = [];
+    const specs = [
+      { ord: 3, x: -1.65, col: COL_AMBER, tilt: 0.55 },
+      { ord: 5, x: 0, col: 0xa78bfa, tilt: -0.45 },
+      { ord: 7, x: 1.65, col: COL_CRIMSON, tilt: 0.65 }
+    ];
+    specs.forEach((sp, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.036, 10, 36),
+        new THREE.MeshBasicMaterial({ color: sp.col, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+      );
+      ring.position.set(sp.x, 0, 0);
+      ring.rotation.x = sp.tilt;
+      ring.userData = { pickable: true, kind: 'ecc-orbit', index: idx, label: `INVALID CURVE (ord=${sp.ord}) · CLICK TO CONFINE` };
+
+      const lbl = createHologramPlaque(`ord=${sp.ord}`, '#FFB020', 0.92);
+      lbl.position.set(sp.x, 1.05, 0);
+      group.add(ring, lbl);
+      this.eccOrbits.push({ ring, lbl, ord: sp.ord, locked: false });
+    });
+
+    this.eccPlaque = createHologramPlaque('ECDH y²=x³+2x+3 (mod 101) · NO CHECK', '#00F0FF', 2.6);
+    this.eccPlaque.position.set(0, -1.78, 0);
+    group.add(this.eccPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 24. OP-25: 3D 16-Bit Lipmaa-Moriai Automated SAT Differential Trail Searcher
+  // ===========================================================================
+  buildSatTrailAssembly() {
+    const group = new THREE.Group();
+    this.satColumns = [];
+    const geo = new THREE.BoxGeometry(0.24, 1.0, 0.24);
+    geo.translate(0, 0.5, 0);
+
+    for (let b = 0; b < 16; b++) {
+      const x = (b - 7.5) * 0.34;
+      const mat = new THREE.MeshStandardMaterial({ color: 0x0b1628, emissive: COL_CYAN, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.78 });
+      const bar = new THREE.Mesh(geo, mat);
+      bar.position.set(x, -1.35, 0);
+      bar.scale.y = 0.3;
+      bar.userData = { pickable: true, kind: 'sat-bit', bitIdx: b, targetH: 0.3, label: `BIT b${b} (0x${(1 << b).toString(16).toUpperCase().padStart(4, '0')}) · CLICK TO TEST 3R WEIGHT` };
+      group.add(bar);
+      this.satColumns.push(bar);
+    }
+
+    this.satReticle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.025, 8, 32),
+      new THREE.MeshBasicMaterial({ color: COL_EMERALD, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+    );
+    this.satReticle.rotation.x = Math.PI / 2;
+    this.satReticle.visible = false;
+    group.add(this.satReticle);
+
+    this.satPlaque = createHologramPlaque('SAT TRAIL SEARCH · 16 SINGLE-BIT INPUTS', '#00F0FF', 2.6);
+    this.satPlaque.position.set(0, -1.85, 0);
+    group.add(this.satPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 25. OP-26: 3D Formal Proof Monolith (3 Platonic Lean 4 Q.E.D. Crystals)
+  // ===========================================================================
+  buildLeanAssembly() {
+    const group = new THREE.Group();
+    const geos = [
+      new THREE.TetrahedronGeometry(0.62),
+      new THREE.OctahedronGeometry(0.62),
+      new THREE.DodecahedronGeometry(0.58)
+    ];
+    const names = ['PAIR-FOLD', 'TWIN-KEY', 'FWHT CONV'];
+    this.leanCrystals = [];
+
+    for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * 1.85;
+      const mesh = new THREE.Mesh(
+        geos[i],
+        new THREE.MeshPhysicalMaterial({ color: 0x091626, emissive: COL_CYAN, emissiveIntensity: 0.38, roughness: 0.14, metalness: 0.85, flatShading: true })
+      );
+      mesh.position.set(x, 0.05, 0);
+      const wire = new THREE.LineSegments(
+        new THREE.WireframeGeometry(geos[i]),
+        new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+      );
+      mesh.add(wire);
+      mesh.userData = { pickable: true, kind: 'lean-lemma', index: i, label: `LEMMA ${i + 1}: ${names[i]} · CLICK TO AUDIT` };
+
+      const lbl = createHologramPlaque(names[i], '#00F0FF', 1.25);
+      lbl.position.set(x, 1.15, 0);
+      group.add(mesh, lbl);
+      this.leanCrystals.push({ mesh, wire, lbl, name: names[i] });
+    }
+
+    this.leanHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(2.55, 0.025, 10, 72),
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending })
+    );
+    this.leanHalo.rotation.x = Math.PI / 2;
+    group.add(this.leanHalo);
+
+    this.leanPlaque = createHologramPlaque('PAPER 2 // LEAN 4 PROOF AUDIT', '#FFB020', 2.55);
+    this.leanPlaque.position.set(0, -1.75, 0);
+    group.add(this.leanPlaque);
+    return group;
+  }
+
+  // ===========================================================================
   // PUBLIC STATE UPDATES
   // ===========================================================================
   setMode(mode) {
@@ -1465,6 +1639,10 @@ export class VaultScene3D {
     this.hastadGroup.visible = mode === 'hastad';
     this.timingGroup.visible = mode === 'timing';
     this.lweGroup.visible = mode === 'lwe';
+    this.hnpGroup.visible = mode === 'hnp';
+    this.eccGroup.visible = mode === 'ecc';
+    this.satGroup.visible = mode === 'sattrail';
+    this.leanGroup.visible = mode === 'lean';
     this.breached = false;
     this.breachPulse = 0;
 
@@ -1474,13 +1652,13 @@ export class VaultScene3D {
       this.targetYaw = 0.1; this.targetPitch = 0.18; this.distance = 7.1;
     } else if (mode === 'trail') {
       this.targetYaw = 0.0; this.targetPitch = 0.34; this.distance = 7.6;
-    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral' || mode === 'timing') {
+    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral' || mode === 'timing' || mode === 'sattrail' || mode === 'lean') {
       this.targetYaw = 0.16; this.targetPitch = 0.2; this.distance = 7.5;
     } else if (mode === 'ecb') {
       this.targetYaw = 0.12; this.targetPitch = 0.14; this.distance = 6.9;
-    } else if (mode === 'ecdsa' || mode === 'hastad' || mode === 'pohlig') {
+    } else if (mode === 'ecdsa' || mode === 'hastad' || mode === 'pohlig' || mode === 'ecc') {
       this.targetYaw = 0.32; this.targetPitch = 0.36; this.distance = 7.2;
-    } else if (mode === 'lwe') {
+    } else if (mode === 'lwe' || mode === 'hnp') {
       this.targetYaw = 0.45; this.targetPitch = 0.38; this.distance = 7.2;
     } else if (mode === 'bayes') {
       this.targetYaw = 0.2; this.targetPitch = 0.22; this.distance = 7.5;
@@ -2070,6 +2248,98 @@ export class VaultScene3D {
     );
   }
 
+  updateHnpVisuals(reduced, privKeyD, breached) {
+    this.breached = breached;
+    const ok = reduced || breached;
+    const col = ok ? COL_EMERALD : COL_AMBER;
+    this.coreGlow.material.color.setHex(ok ? COL_EMERALD : COL_AMBER);
+    this.hnpOuter.material.color.setHex(col);
+    this.hnpStruts.material.color.setHex(col);
+    this.hnpInner.material.emissive.setHex(ok ? COL_EMERALD : COL_CYAN);
+    this.hnpInnerWire.material.color.setHex(ok ? COL_EMERALD : COL_CYAN);
+    this.hnpVector.visible = ok;
+    updateHologramPlaque(
+      this.hnpPlaque,
+      ok ? `6D LLL EXTRACTED KEY d = ${privKeyD} ✓` : '6×6 HNP LATTICE · 4 BIASED NONCES',
+      ok ? '#10B981' : '#FFB020'
+    );
+  }
+
+  updateEccVisuals(rems, secretD, breached) {
+    this.breached = breached;
+    const locked = rems.filter(v => v !== null).length;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : locked > 0 ? COL_AMBER : COL_CYAN);
+    this.eccMain.material.color.setHex(breached ? COL_EMERALD : COL_CYAN);
+    this.eccOrbits.forEach((o, idx) => {
+      const r = rems[idx];
+      o.locked = r !== null;
+      const col = breached ? COL_EMERALD : o.locked ? COL_EMERALD : idx === 0 ? COL_AMBER : idx === 1 ? 0xa78bfa : COL_CRIMSON;
+      o.ring.material.color.setHex(col);
+      updateHologramPlaque(o.lbl, o.locked ? `d≡${r} (mod ${o.ord})` : `ord=${o.ord}`, o.locked ? '#10B981' : '#FFB020');
+    });
+    updateHologramPlaque(
+      this.eccPlaque,
+      breached ? `ECDH SCALAR d = ${secretD} EXTRACTED ✓` : `INVALID-CURVE PROBES: ${locked} / 3`,
+      breached ? '#10B981' : locked > 0 ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  updateSatTrailVisuals(trails, scanned, selectedBit, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : scanned ? COL_AMBER : COL_CYAN);
+    this.satColumns.forEach((bar, b) => {
+      const w = trails[b].totalWeight;
+      // Shorter weight = HIGHER survival probability -> TALLER spire!
+      const h = scanned || breached ? Math.max(0.3, (8 - w) * 0.48) : 0.3;
+      bar.userData.targetH = h;
+      const isOpt = b === 6;
+      const isSel = b === selectedBit;
+      const col = (breached || scanned) && isOpt ? COL_EMERALD : isSel ? COL_AMBER : COL_CYAN;
+      bar.material.emissive.setHex(col);
+      bar.material.emissiveIntensity = isOpt && (scanned || breached) ? 1.1 : isSel ? 0.85 : 0.35;
+    });
+    if (scanned || breached) {
+      this.satReticle.visible = true;
+      this.satReticle.position.set((6 - 7.5) * 0.34, -1.35 + (8 - trails[6].totalWeight) * 0.48 + 0.14, 0);
+    } else {
+      this.satReticle.visible = false;
+    }
+    updateHologramPlaque(
+      this.satPlaque,
+      breached ? 'OPTIMAL TRAIL Δ₀ = 0x0040 (w=3) ✓' : scanned ? 'BIT 6 (0x0040) ISOLATED · MIN WEIGHT 3!' : 'SAT TRAIL SEARCH · 16 SINGLE-BIT INPUTS',
+      breached ? '#10B981' : scanned ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  updateLeanVisuals(proven, breached) {
+    this.breached = breached;
+    const count = proven.filter(Boolean).length;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : count > 0 ? COL_AMBER : COL_CYAN);
+    this.leanHalo.material.color.setHex(breached ? COL_EMERALD : COL_AMBER);
+    this.leanCrystals.forEach((c, idx) => {
+      const ok = Boolean(proven[idx]) || breached;
+      const col = ok ? COL_EMERALD : COL_CYAN;
+      c.mesh.material.emissive.setHex(col);
+      c.mesh.material.emissiveIntensity = ok ? 1.1 : 0.35;
+      c.wire.material.color.setHex(col);
+      updateHologramPlaque(c.lbl, ok ? `${c.name} ✓` : c.name, ok ? '#10B981' : '#00F0FF');
+    });
+    updateHologramPlaque(
+      this.leanPlaque,
+      breached ? 'ALL 3 PAPER 2 THEOREMS Q.E.D. ✓' : `LEAN 4 KERNEL AUDIT: ${count} / 3 PROVEN`,
+      breached ? '#10B981' : count > 0 ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  resetCamera() {
+    this.setMode(this.mode);
+  }
+
+  toggleAutoOrbit() {
+    this.autoOrbit = !this.autoOrbit;
+    return this.autoOrbit;
+  }
+
   updateAuditVisuals(ranAudit, measured, trueProb, breached) {
     this.breached = breached;
     this.coreGlow.material.color.setHex(breached ? COL_EMERALD : ranAudit ? COL_AMBER : COL_CRIMSON);
@@ -2105,6 +2375,12 @@ export class VaultScene3D {
     if (this.mode === 'carry') return this.carryPrisms;
     if (this.mode === 'trail') return this.trailTowers;
     if (this.mode === 'bayes') return this.bayesChannelNodes;
+    if (this.mode === 'ecb') return this.ecbTiles;
+    if (this.mode === 'integral') return this.intChips.map(c => c.mesh);
+    if (this.mode === 'pohlig') return this.phRings.map(r => r.ring);
+    if (this.mode === 'ecc') return this.eccOrbits.map(o => o.ring);
+    if (this.mode === 'sattrail') return this.satColumns;
+    if (this.mode === 'lean') return this.leanCrystals.map(c => c.mesh);
     return [];
   }
 
@@ -2180,8 +2456,8 @@ export class VaultScene3D {
   // ===========================================================================
   render(audioEnergy = 0) {
     this.time += 0.016;
-    if (!this.dragging) {
-      if (this.mode === 'trail' || this.mode === 'ecb' || this.mode === 'cbc' || this.mode === 'integral' || this.mode === 'timing') this.targetYaw = Math.sin(this.time * 0.28) * 0.34;
+    if (!this.dragging && this.autoOrbit) {
+      if (this.mode === 'trail' || this.mode === 'ecb' || this.mode === 'cbc' || this.mode === 'integral' || this.mode === 'timing' || this.mode === 'sattrail' || this.mode === 'lean') this.targetYaw = Math.sin(this.time * 0.28) * 0.34;
       else if (this.mode === 'walsh') this.targetYaw += 0.003;
       else this.targetYaw += 0.0022;
     }
@@ -2448,6 +2724,30 @@ export class VaultScene3D {
         const pos = this.lweStems[i].geometry.attributes.position;
         pos.setY(1, dot.position.y);
         pos.needsUpdate = true;
+      });
+    } else if (this.mode === 'hnp') {
+      this.hnpOuter.rotation.y = this.time * 0.32;
+      this.hnpOuter.rotation.x = this.time * 0.18;
+      this.hnpStruts.rotation.y = this.time * 0.32;
+      this.hnpStruts.rotation.x = this.time * 0.18;
+      this.hnpInner.rotation.y = -this.time * 0.62;
+      this.hnpInner.rotation.z = this.time * 0.4;
+    } else if (this.mode === 'ecc') {
+      this.eccMain.rotation.z = this.time * 0.35;
+      this.eccOrbits.forEach((o, idx) => {
+        o.ring.rotation.y = this.time * (0.65 + idx * 0.25) * (idx % 2 === 0 ? 1 : -1);
+      });
+    } else if (this.mode === 'sattrail') {
+      this.satColumns.forEach(bar => {
+        const th = (bar.userData.targetH ?? 0.3) + (bar === this.hoveredMesh ? 0.18 : 0);
+        bar.scale.y += (th - bar.scale.y) * 0.14;
+      });
+      if (this.satReticle.visible) this.satReticle.rotation.z = this.time * 1.9;
+    } else if (this.mode === 'lean') {
+      this.leanHalo.rotation.z = this.time * 0.35;
+      this.leanCrystals.forEach((c, idx) => {
+        c.mesh.rotation.y = this.time * (0.55 + idx * 0.15);
+        c.mesh.rotation.x = Math.sin(this.time * 0.6 + idx) * 0.3;
       });
     }
 

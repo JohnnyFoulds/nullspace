@@ -1,6 +1,6 @@
 # NULLSPACE
 
-Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural 4-bus Web Audio synthesis, dual Patchbay / Python 3 workbench, 4D Curriculum Taxonomy & 3-Star Mastery, 24-article interactive Codex wiki with live playgrounds, Cipher Forge shareable `#forge=` URLs, and responsive Desktop RIG / Cinema `[F]` / Mobile POCKET layouts).
+Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural 4-bus Web Audio synthesis, dual Patchbay / Python 3 workbench with Challenge Mode & 3-Tier Hints, 4D Curriculum Taxonomy & 3-Star Mastery, 28-article interactive Codex wiki with live playgrounds, Cipher Forge shareable `#forge=` URLs, 60s Mathemagics & Crypto Speed-Drill, and responsive Desktop RIG / Cinema `[F]` / Mobile POCKET layouts).
 
 ## Quick Start
 
@@ -8,11 +8,11 @@ Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build st
 # Serve locally on http://127.0.0.1:8080
 make serve
 
-# Run automated math, ontology, Cipher Forge, and Python 3 exploit verification (22 ops + Daily Bounty)
+# Run automated math, ontology, Cipher Forge, 60s Drill, and Python 3 exploit verification (26 ops + Daily Bounty)
 make test
 ```
 
-## 4D Curriculum & 22 Verified Operations
+## 4D Curriculum & 26 Verified Operations
 
 See [`TAXONOMY.md`](TAXONOMY.md) for the complete 5-Pillar × 5-Tier (`T0`–`T4`) ontology, prerequisite graph, and 3-Star Mastery rubric (`★` Breached · `★★` Python 3 · `★★★` Pareto Optimal).
 
@@ -34,14 +34,19 @@ See [`TAXONOMY.md`](TAXONOMY.md) for the complete 5-Pillar × 5-Tier (`T0`–`T4
 | **T3** | **OP-06** | **Bayes Mirror** | Symmetric | Real 4-round **Speck32/64** half-transparent last-round Bayes LLR distinguisher | 16-Satellite Polarizing Signal Sphere |
 | **T3** | **OP-19** | **Smooth Orbit** | Public-Key | **Pohlig–Hellman + CRT** smooth-order discrete log (`p = 211`, `2·3·5·7`) | 4 Concentric 3D Planetary CRT Gears |
 | **T3** | **OP-20** | **Hastad Broadcast** | Public-Key | **Håstad `e = 3` Broadcast RSA** — CRT + integer cube root (`M = 1,337`) | 3D Triple-Prism CRT Convergence Chamber |
+| **T3** | **OP-24** | **Invalid Curve** | Public-Key | **Invalid-Curve ECC Confinement** over `𝔽_101` (`ord ∈ {3,5,7}`) + CRT | 3D Elliptic Torus + 3 Clickable Rings |
 | **T3** | **OP-09** | **Power Pulse** | HW / Lab | **CHES Correlation Power Analysis (CPA)** — Hamming Weight & Pearson sonar | 3D Power-Trace Waterfall + 64-Key Sonar |
 | **T3** | **OP-12** | **Fault Line** | HW / Lab | **Bellcore CRT-RSA Fault Attack** (`p = gcd(|s - s'|, N)`) from 1 glitch | 3D Twin-Branch CRT Fault Cleaver |
 | **T3** | **OP-10** | **Sheared Lattice** | Lattice / PQC | **Lagrange–Gauss / LLL Lattice Basis Reduction** (Fibonacci shear → 90° SVP) | 3D Sheared Holographic Crystal Lattice |
 | **T4** | **OP-22** | **Noisy LWE** | Lattice / PQC | **Post-Quantum Learning With Errors (LWE / ML-KEM)** error-hypothesis decoder | 3D Noisy Hyperplane Cloud (`mod 97`) |
+| **T4** | **OP-23** | **Biased Nonce HNP** | Lattice / PQC | **Real 6×6 LLL Hidden Number Problem** on 4 biased ECDSA signatures | 3D 6D-Tesseract Lattice + Short Vector |
+| **T4** | **OP-25** | **SAT Trail Forge** | Symmetric | **Automated 3R Speck32/64 Lipmaa–Moriai Trail Search** (`Δ₀ = 0x0040`, `w = 3`) | 16-Column Clickable 3D Trail Searcher |
 | **T4** | **OP-07** | **Black Vault // 79500** | Symmetric | Exact 256-key **Fast Walsh–Hadamard Transform (FWHT)** XOR-convolution | 16×16 Instanced 3D Spectral Terrain |
 | **T4** | **OP-13** | **Paper Audit // Flaw** | HW / Lab | **Empirical Falsification** of a flawed 2-round Speck32/64 proof | 3D Theory-vs-Reality Discrepancy Chamber |
+| **T4** | **OP-26** | **Lean 4 Proof Audit** | HW / Lab | **Paper 2 Formal Identity Verification** (Pair-Fold, Twin-Key, FWHT Conv) | 3 Platonic Proof Monoliths + Q.E.D. Halo |
 | **—** | **DAILY** | **Zero-Day Bounty** | Symmetric | Date-seeded real Speck32/64 bounty + shareable Breach Receipt | Seeded Speck32/64 Core |
 | **—** | **FORGE** | **Cipher Forge** | Custom | Shareable zero-backend `#forge=` custom XOR, Speck32 & ECDSA vaults | Matching 3D Hologram |
+| **—** | **DRILL** | **60s Speed-Drill** | Reflex | Endless timed Mathemagics, Hex/Binary, XOR, Mod-256 & GCD gauntlet | Live Combo Telemetry |
 
 See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritized roadmap.
 
@@ -59,14 +64,15 @@ See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritiz
     ├── css/nullspace.css       # Desktop RIG, Cinema [F] & Mobile POCKET responsive UI
     ├── vendor/                 # Vendored Three.js ESM core modules
     └── js/
-        ├── main.js             # Cyberdeck UI, raycasting, 3-star mastery & orchestration
+        ├── main.js             # Cyberdeck UI, raycasting, Hints, Challenge Mode & orchestration
         ├── ontology.js         # 5-Pillar × 5-Tier taxonomy, prereq graph & mastery engine
         ├── forge.js            # Cipher Forge shareable #forge= custom challenge builder
-        ├── scene3d.js          # 21 procedural 3D cryptographic vault visualizers
-        ├── contracts.js        # 22 campaign dossiers + Daily Zero-Day Bounty
-        ├── crypto.js           # Speck32/64, ECB/CBC, LAT, FWHT, BSGS, Pohlig, RSA, ECDSA, LWE, CPA, LLL
+        ├── drill.js            # 60-second Mathemagics & Cryptanalysis Speed-Drill gauntlet
+        ├── scene3d.js          # 25 procedural 3D cryptographic vault visualizers + raycasting
+        ├── contracts.js        # 26 campaign dossiers + Daily Zero-Day Bounty
+        ├── crypto.js           # Speck32/64, ECB/CBC, LAT, FWHT, 6D LLL, F_101 ECC, LWE, SAT, CPA
         ├── pythonRunner.js     # Fast sandboxed Python 3 exploit runner (< 5 ms)
-        ├── codex.js            # 24-article Codex wiki, live sandboxes & SVG Constellation
+        ├── codex.js            # 28-article Codex wiki, live sandboxes & 28-star Constellation
         ├── opsModal.js         # Taxonomy-filtered Ops Hub, Recommended Op & Save Codes
         ├── audio.js            # Procedural 4-bus Web Audio synth engine + mixer
         └── oscilloscope.js     # Live carrier & leak trace canvas

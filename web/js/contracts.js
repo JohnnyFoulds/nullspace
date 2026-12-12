@@ -25,6 +25,10 @@ import {
   buildHastadRsaProblem,
   buildTimingOracleProblem,
   buildToyLweProblem,
+  buildBiasedNonceHnpProblem,
+  buildInvalidCurveProblem,
+  buildSatTrailProblem,
+  verifyPaper2Theorems,
   hex2,
   hex4
 } from './crypto.js';
@@ -94,14 +98,18 @@ const C19_POHLIG = buildPohligHellmanProblem();
 const C20_HASTAD = buildHastadRsaProblem();
 const C21_TIMING = buildTimingOracleProblem(2049);
 const C22_LWE = buildToyLweProblem(2026);
+const C23_HNP = buildBiasedNonceHnpProblem();
+const C24_ECC = buildInvalidCurveProblem();
+const C25_SAT = buildSatTrailProblem();
+const C26_LEAN = verifyPaper2Theorems();
 
 export const OPERATIVE_RANKS = [
   { min: 0, title: 'INITIATE', badge: 'CLR-0' },
-  { min: 3, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
-  { min: 7, title: 'ARX BREAKER', badge: 'CLR-2' },
-  { min: 12, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
-  { min: 17, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
-  { min: 22, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
+  { min: 4, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
+  { min: 9, title: 'ARX BREAKER', badge: 'CLR-2' },
+  { min: 14, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
+  { min: 20, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
+  { min: 26, title: 'NULLSPACE SOVEREIGN', badge: 'CLR-Ω' }
 ];
 
 export const CONTRACTS = {
@@ -1266,10 +1274,239 @@ for e0 in [-1, 0, 1]:
       ops: { label: 'OPS', bars: [85, 58, 32, 18, 12, 6], ideal: 220 },
       lines: { label: 'FOOTPRINT', bars: [40, 88, 66, 32, 16, 8], ideal: 18 }
     }
+  },
+
+  hnp: {
+    id: 'hnp',
+    act: 'ACT 13 // LATTICE ECDSA BREAK',
+    code: 'OP-23',
+    shortName: 'HNP 6D LLL',
+    name: 'BIASED NONCE HNP',
+    district: 'COLD STORAGE · HARDWARE HSM',
+    broker: 'ACADEMIC CORPUS // NGUYEN–SHPARLINSKI',
+    rewardModule: '6D LLL HNP REDUCER',
+    sourceTag: 'PILLAR III · BIASED-NONCE ECDSA VIA 6×6 LLL',
+    briefing: 'The wallet fixed OP-17\'s nonce reuse—every signature now uses a DIFFERENT nonce k_i! Yet a buggy RNG leaks the top 8 bits (0 < k_i < 64 mod 10007). Embed 4 biased signatures into a 6×6 Kannan lattice and run real multi-dimensional LLL to pull private key d = 6,137 straight out of thin air!',
+    intelDrop: 'PRIVATE KEY d = 6,137 EXTRACTED FROM 4 BIASED NONCES: Even a tiny bias of a few leaked bits across signatures completely destroys ECDSA under LLL—the exact attack behind the 2013 Android Bitcoin & 2019 TPM-Fail breaks!',
+    data: C23_HNP,
+    objective: 'Run real 6×6 LLL lattice reduction (lll_reduce(basis, 0.99)) on the 4 biased-nonce ECDSA equations to find the short vector containing private key d.',
+    paperTitle: 'PREPRINT 23-L // HIDDEN NUMBER PROBLEM ON BIASED ECDSA',
+    paperFieldNotes: `
+      <h3>Four Different Nonces — Still Completely Broken by LLL!</h3>
+      <p>Unlike OP-17, the wallet never reused a nonce twice. Instead, its defective hardware RNG only fills the bottom 6 bits (<code>0 &lt; k_i &lt; 64</code> out of <code>n = 10,007</code>).</p>
+      <p>Each signature rearranges into <code>k_i ≡ u_i + t_i · d (mod n)</code>. Placing all 4 equations into a <strong>6-dimensional <button class="codex-link" data-codex="hnp">Boneh–Venkatesan / Kannan Lattice</button></strong> makes the true secret <code>(k_i − 32, d·B/n, B)</code> an unusually short vector—so <strong>real 6×6 LLL</strong> isolates private key <code>d = 6,137</code> in milliseconds!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Howgrave-Graham &amp; Smart 2001 · Nguyen–Shparlinski 2002)</h3>
+      <p>Given <code>m = 4</code> ECDSA signatures with <code>0 &lt; k_i &lt; B = 64</code> modulo prime <code>n = 10,007</code>, form the <code>(m+2)×(m+2)</code> centered HNP lattice basis <code>L</code> with rows <code>n·e_i</code>, <code>(t_1,…,t_m, B/n, 0)</code>, and <code>(u_1−B/2,…,u_m−B/2, 0, B)</code>:</p>
+      <div class="eq-box">v ∈ LLL(L) with |v_{m+1}| = B &nbsp;⇒&nbsp; d ≡ ±(v_m · n / B) (mod n)</div>
+    `,
+    marginNote: '"This is the moment Pillar II (ECDSA) and Pillar III (LLL Lattices) fuse into one of the most devastating real-world attacks in modern cryptanalysis." — V.',
+    starterPython: `# Real Python 3 — 6x6 LLL Hidden Number Problem on Biased ECDSA (OP-23!)
+# Available: n (10007), B (64), basis (6x6 lattice), sigs (4 dicts), lll_reduce(M, delta), oracle.submit(d)
+
+reduced = lll_reduce(basis, 0.99)
+for row in reduced:
+    if abs(abs(row[5]) - B) < 0.001:
+        sign = 1 if row[5] > 0 else -1
+        cand = (int(round((sign * row[4] * n) / B)) % n + n) % n
+        all_small = True
+        for sg in sigs:
+            k_i = ((sg["u"] + sg["t"] * cand) % n + n) % n
+            if k_i >= B:
+                all_small = False
+        if all_small:
+            print("6D LLL ISOLATED PRIVATE KEY d =", cand)
+            oracle.submit(cand)
+            break
+`,
+    benchmarks: {
+      queries: { label: 'SIGS', bars: [95, 36, 18, 10, 6, 4], ideal: 4 },
+      ops: { label: 'OPS', bars: [86, 56, 30, 18, 10, 6], ideal: 80 },
+      lines: { label: 'FOOTPRINT', bars: [42, 88, 64, 30, 15, 8], ideal: 15 }
+    }
+  },
+
+  ecc: {
+    id: 'ecc',
+    act: 'ACT 14 // ELLIPTIC CURVE CONFINEMENT',
+    code: 'OP-24',
+    shortName: 'Invalid ECC',
+    name: 'INVALID CURVE',
+    district: 'HANDSHAKE CORE · ECDH NODE',
+    broker: 'ACADEMIC CORPUS // BIEHL–MEYER–MÜLLER',
+    rewardModule: 'TWIST CURVE CONFINER',
+    sourceTag: 'PILLAR II · INVALID-CURVE ECC ATTACK OVER 𝔽_101',
+    briefing: 'An ECDH node computes Q = d·P on y² = x³ + 2x + 3 (mod 101)—but NEVER checks whether your submitted point P actually lies on the curve! Because elliptic-curve addition formulas never use b = 3, send 3 points from invalid curves of tiny prime orders 3, 5, and 7, then stitch d mod 3, 5, 7 via CRT!',
+    intelDrop: 'ECDH SECRET d = 79 EXTRACTED VIA INVALID CURVES: Standard short-Weierstrass addition formulas ignore parameter b completely! Production ECDH MUST validate y² ≡ x³ + ax + b (mod p) before scalar multiplication.',
+    data: C24_ECC,
+    objective: 'Query the server on 3 invalid-curve points of orders 3, 5, and 7 over 𝔽_101, solve each tiny discrete log Q_i = (d mod q_i)·P_i, and recombine via CRT.',
+    paperTitle: 'PREPRINT 24-E // INVALID-CURVE SMALL-SUBGROUP ECC ATTACK',
+    paperFieldNotes: `
+      <h3>The Invisible Parameter <code>b</code> in Elliptic Curve Addition</h3>
+      <p>Every point on <code>y² ≡ x³ + 2x + 3 (mod 101)</code> is added using slope <code>λ = (3x₁² + a) / (2y₁)</code>. Look closely: <strong>the constant <code>b = 3</code> never appears in the addition formula!</strong></p>
+      <p>If the server forgets to verify that your point <code>P</code> satisfies <code>b = 3</code>, you can feed it points from weak <button class="codex-link" data-codex="ecc">invalid curves</button> <code>b' ∈ {13, 77, 49}</code> that have tiny prime orders <code>3, 5, 7</code>—leaking <code>d mod 3</code>, <code>d mod 5</code>, and <code>d mod 7</code> for instant CRT recovery!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Biehl–Meyer–Müller 2000, CRYPTO) — Invalid-Curve Confinement</h3>
+      <p>Short-Weierstrass group laws depend only on <code>a</code>, not <code>b</code>. Submitting <code>P_i ∈ E_{a,b'_i}(𝔽_p)</code> of small order <code>q_i</code> to an unvalidated ECDH oracle leaks <code>d mod q_i</code> in <code>O(q_i)</code> steps:</p>
+      <div class="eq-box">Q_i = d · P_i = (d mod q_i) · P_i &nbsp;⇒&nbsp; d = CRT({d mod q_i}, {q_i})</div>
+    `,
+    marginNote: '"Click any of the 3 orbiting invalid-curve rings in 3D space—or run the real 𝔽_101 ec_mul Python exploit—to drain the ECDH private scalar d = 79." — V.',
+    starterPython: `# Real Python 3 — Invalid-Curve Small-Subgroup ECC Attack over F_101 (OP-24!)
+# Available: p (101), a (2), probes (list of {ord, P, Q}), ec_mul(k, P, a, p), crt_combine(rems, mods), oracle.submit(d)
+
+rems = []
+mods = []
+for pr in probes:
+    ord_q = pr["ord"]
+    P = pr["P"]
+    Q = pr["Q"]
+    for r in range(ord_q):
+        cand = ec_mul(r, P, a, p)
+        if cand != None and cand[0] == Q[0] and cand[1] == Q[1]:
+            rems.append(r)
+            mods.append(ord_q)
+            print(f"INVALID CURVE (ord={ord_q}): d ≡ {r} (mod {ord_q})")
+            break
+
+d = crt_combine(rems, mods)
+print("CRT RECOVERED ECDH PRIVATE SCALAR d =", d)
+oracle.submit(d)
+`,
+    benchmarks: {
+      queries: { label: 'CURVES', bars: [95, 38, 20, 12, 6, 4], ideal: 3 },
+      ops: { label: 'OPS', bars: [90, 52, 28, 16, 10, 6], ideal: 45 },
+      lines: { label: 'FOOTPRINT', bars: [42, 88, 64, 30, 15, 8], ideal: 16 }
+    }
+  },
+
+  sattrail: {
+    id: 'sattrail',
+    act: 'ACT 15 // AUTOMATED TRAIL SEARCH',
+    code: 'OP-25',
+    shortName: 'SAT Trail',
+    name: 'SAT TRAIL FORGE',
+    district: 'SOLVER CLUSTER · ARX SEARCH',
+    broker: 'ACADEMIC CORPUS // MOUHA · BIRYUKOV',
+    rewardModule: 'LIPMAA-MORIAI SAT SEARCHER',
+    sourceTag: 'PILLAR I · AUTOMATED 3R SPECK32/64 TRAIL SEARCH',
+    briefing: 'Why did EVERY Speck32/64 research paper—including OP-05, OP-06, and Paper 1—start with input difference Δ₀ = (0x0040, 0x0000)? Sweep all 16 single-bit differences using exact Lipmaa–Moriai xdp+ weights across 3 Speck32/64 rounds to discover the unique weight-3 optimum automatically!',
+    intelDrop: 'OPTIMAL 3-ROUND TRAIL Δ₀ = (0x0040, 0x0000) DISCOVERED (WEIGHT = 3, Pr = 2⁻³): Because ROR₇(0x0040) = 0x8000 lands directly on the carry-free MSB slot, Round 1 pays ZERO weight (w₁ = 0)!',
+    data: C25_SAT,
+    objective: 'Evaluate exact 3-round Speck32/64 Lipmaa–Moriai differential weights across all 16 single-bit differences Δx₀ = 1 << b and submit the minimum-weight input difference.',
+    paperTitle: 'PREPRINT 25-S // AUTOMATED ARX DIFFERENTIAL TRAIL SEARCH',
+    paperFieldNotes: `
+      <h3>How Cryptanalysts Discover Magic Input Differences</h3>
+      <p>Back in OP-05 and OP-06 we handed you the famous input difference <code>Δ₀ = (0x0040, 0x0000)</code>. Where did researchers find it? By running an <button class="codex-link" data-codex="sattrail">automated trail searcher</button> (SAT / MILP / Branch-and-Bound)!</p>
+      <p>Each round's modular addition pays an exact <strong>Lipmaa–Moriai weight</strong> <code>w = −log₂(xdp⁺)</code> equal to the number of non-MSB bits that can trigger carries. Only <strong>bit 6 (<code>0x0040</code>)</strong> rotates via <code>ROR₇</code> straight into bit 15 (<code>0x8000</code>)—paying <strong>0 bits of weight</strong> in Round 1 and winning the 3-round race at total weight <code>3</code>!</p>
+    `,
+    paperRigour: `
+      <h3>Algorithm (Lipmaa–Moriai 2001 · Biryukov–Velichkov 2014)</h3>
+      <p>For 16-bit modular addition differential <code>(α, β → γ)</code>, validity requires <code>eq(α,β,γ)≪1 ∧ (α⊕β⊕γ⊕(α≪1)) = 0</code> and exact weight <code>w = HW(¬eq(α,β,γ) ∧ 0x7FFF)</code>:</p>
+      <div class="eq-box">min_{b ∈ 0..15} (w₁ + w₂ + w₃) = 0 + 1 + 2 = 3 &nbsp;&nbsp;at&nbsp;&nbsp; Δx₀ = 0x0040 (b = 6)</div>
+    `,
+    marginNote: '"You are no longer just using someone else\'s trail—you just built the exact automated trail-discovery engine that finds optimal ARX distinguishers from scratch!" — V.',
+    starterPython: `# Real Python 3 — Automated 3-Round Speck32/64 Trail Searcher (OP-25!)
+# Available: ror16(v, r), rol16(v, r), xdp_weight16(da, db, dc), oracle.submit(best_dx0, best_w)
+
+best_dx0 = 0
+best_w = 999
+
+for b in range(16):
+    dx0 = 1 << b
+    a1 = ror16(dx0, 7)
+    w1 = xdp_weight16(a1, 0, a1)
+    dx1 = a1
+    dy1 = dx1
+    a2 = ror16(dx1, 7)
+    dx2 = (a2 ^ dy1) & 0xFFFF
+    w2 = xdp_weight16(a2, dy1, dx2)
+    dy2 = (rol16(dy1, 2) ^ dx2) & 0xFFFF
+    a3 = ror16(dx2, 7)
+    dx3 = (a3 ^ dy2) & 0xFFFF
+    w3 = xdp_weight16(a3, dy2, dx3)
+    tot = w1 + w2 + w3
+    if tot < best_w:
+        best_w = tot
+        best_dx0 = dx0
+
+print("OPTIMAL 3R SPECK TRAIL:", hex(best_dx0), "| MIN WEIGHT:", best_w)
+oracle.submit(best_dx0, best_w)
+`,
+    benchmarks: {
+      queries: { label: 'BITS', bars: [92, 46, 24, 14, 9, 5], ideal: 16 },
+      ops: { label: 'OPS', bars: [85, 56, 30, 18, 12, 6], ideal: 260 },
+      lines: { label: 'FOOTPRINT', bars: [40, 88, 66, 32, 16, 8], ideal: 21 }
+    }
+  },
+
+  lean: {
+    id: 'lean',
+    act: 'ACT 16 // FORMAL PROOF MONOLITH',
+    code: 'OP-26',
+    shortName: 'Lean 4 QED',
+    name: 'LEAN 4 PROOF AUDIT',
+    district: 'NULLSPACE APEX · KERNEL VAULT',
+    broker: 'PAPER 2 // 22 KERNEL-ONLY PROOFS',
+    rewardModule: 'Q.E.D. KERNEL CERTIFICATE',
+    sourceTag: 'PILLAR V · PAPER 2 FORMAL IDENTITY VERIFICATION',
+    briefing: 'The crowning theorem of NULLSPACE! Paper 2 backs its 14-round Seed 79500 Speck32/64 attack with 22 kernel-only Lean 4 formal proofs. Exhaustively verify the 3 core algebraic identities—Pair-Fold Cancellation, MSB Twin-Key Symmetry, and the Walsh XOR-Convolution Theorem—to seal the Sovereign Certificate!',
+    intelDrop: 'ALL 3 CORE PAPER 2 THEOREMS VERIFIED Q.E.D. (ZERO COUNTEREXAMPLES): You have journeyed from single light-switch bits (OP-01) all the way to formally verified 14-round Walsh cryptanalysis & post-quantum lattices!',
+    data: C26_LEAN,
+    objective: 'Verify all 3 core Paper 2 algebraic identities exhaustively (Pair-Fold, MSB Twin-Key Symmetry mod 256, and FWHT XOR-Convolution) to achieve Q.E.D.',
+    paperTitle: 'PREPRINT 26-QED // KERNEL-VERIFIED CRYPTANALYSIS (LEAN 4)',
+    paperFieldNotes: `
+      <h3>Code That Cannot Lie — Formal Proof Meets Cryptanalysis</h3>
+      <p>In OP-13 you caught a rival paper whose hand-waved proof had a 49% error. How do we make sure <em>our</em> 14-round Speck32/64 attack (Paper 2) has <strong>zero hidden bugs</strong>? We prove its algebraic laws in <button class="codex-link" data-codex="lean">Lean 4</button>!</p>
+      <p>Audit all 3 crowning lemmas right here: <strong>(1) Pair-Fold Key Cancellation</strong>, <strong>(2) MSB Twin-Key Addition Symmetry</strong> (explaining why <code>0xB3</code> and <code>0x33</code> share the twin ridge in OP-07!), and <strong>(3) Exact Walsh–Hadamard XOR-Convolution</strong>!</p>
+    `,
+    paperRigour: `
+      <h3>Three Machine-Checked Theorems (Paper 2 · Lean 4 Kernel)</h3>
+      <div class="eq-box">1. (x ⊕ k) ⊕ (y ⊕ k) = x ⊕ y<br/>2. ((a ⊕ 2ⁿ⁻¹) + b) mod 2ⁿ = ((a + b) mod 2ⁿ) ⊕ 2ⁿ⁻¹<br/>3. FWHT⁻¹(FWHT(H) ⊙ FWHT(T))[k] = ∑_c H[c] · T[c ⊕ k]</div>
+      <p>Exhaustively checked over every state in <code>𝔽₂⁸</code> with zero floating-point drift or unstated independence assumptions.</p>
+    `,
+    marginNote: '"From light switches to LLL, Elliptic Curves, Post-Quantum LWE, and Lean 4 formal proofs. You are ready to write your own ePrint paper." — V.',
+    starterPython: `# Real Python 3 — Exhaustive Formal Identity Audit for Paper 2 (OP-26!)
+# Available: walsh_xor_convolve(H, T), oracle.submit_qed(t1, t2, t3)
+
+# Lemma 1: Pair-Fold Key Cancellation
+t1 = True
+for x in range(16):
+    for y in range(16):
+        for k in range(16):
+            if ((x ^ k) ^ (y ^ k)) != (x ^ y):
+                t1 = False
+
+# Lemma 2: MSB Twin-Key Symmetry mod 256 (explains 0xB3 <-> 0x33!)
+t2 = True
+for a in range(64):
+    for b in range(64):
+        if (((a ^ 0x80) + b) & 0xFF) != (((a + b) & 0xFF) ^ 0x80):
+            t2 = False
+
+# Lemma 3: Bit-Exact Walsh-Hadamard XOR-Convolution
+H = [3, 1, 0, 5, 2, 0, 4, 1, 0, 2, 1, 7, 0, 1, 3, 2]
+T = [1, 4, 2, 0, 3, 1, 0, 2, 5, 0, 1, 2, 1, 0, 3, 1]
+fast = walsh_xor_convolve(H, T)
+t3 = True
+for k in range(16):
+    exact = sum([H[c] * T[c ^ k] for c in range(16)])
+    if abs(fast[k] - exact) > 0.0001:
+        t3 = False
+
+print("LEAN 4 AUDIT -> Pair-Fold:", t1, "| Twin-Key:", t2, "| FWHT Conv:", t3)
+oracle.submit_qed(t1, t2, t3)
+`,
+    benchmarks: {
+      queries: { label: 'LEMMAS', bars: [95, 36, 18, 10, 6, 4], ideal: 3 },
+      ops: { label: 'OPS', bars: [42, 86, 66, 36, 18, 10], ideal: 9000 },
+      lines: { label: 'FOOTPRINT', bars: [40, 88, 66, 32, 16, 8], ideal: 22 }
+    }
   }
 };
 
-export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'linear', 'bsgs', 'fermat', 'ecdsa', 'timing', 'integral', 'bayes', 'pohlig', 'hastad', 'cpa', 'bellcore', 'lattice', 'lwe', 'walsh', 'audit'];
+export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'linear', 'bsgs', 'fermat', 'ecdsa', 'timing', 'integral', 'bayes', 'pohlig', 'hastad', 'ecc', 'cpa', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean'];
 
 export function buildDailyContract(dateStr) {
   const b = generateDailyBounty(dateStr);

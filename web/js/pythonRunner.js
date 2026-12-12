@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd, crtCombine, icbrt, centeredMod } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd, crtCombine, icbrt, centeredMod, lllReduce, ecAdd, ecMul, xdpAddWeight16 } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -68,28 +68,37 @@ function transpilePython(src) {
       joinIdx = e.search(/(['"])([^'"]*)\1\.join\(/);
     }
 
-    // [expr for v in iterable] — balanced bracket aware (supports fH[i] * fT[i] inside!)
-    if (e.startsWith('[') && e.endsWith(']') && e.includes(' for ')) {
-      const inner = e.slice(1, -1);
-      // Split on top-level ` for ` (depth 0 for brackets/parens)
-      let depth = 0, forPos = -1;
-      for (let i = 0; i < inner.length - 5; i++) {
-        const ch = inner[i];
-        if (ch === '[' || ch === '(') depth++;
-        else if (ch === ']' || ch === ')') depth--;
-        else if (depth === 0 && inner.slice(i, i + 5) === ' for ') {
-          forPos = i;
-          break;
+    // [expr for v in iterable] — works both standalone AND embedded inside calls like sum([... for ...])!
+    let lcGuard = 0;
+    while (e.includes(' for ') && e.includes('[') && lcGuard < 8) {
+      lcGuard++;
+      let replaced = false;
+      for (let start = 0; start < e.length; start++) {
+        if (e[start] !== '[') continue;
+        let depth = 0, close = -1, forPos = -1;
+        for (let i = start; i < e.length; i++) {
+          const ch = e[i];
+          if (ch === '[' || ch === '(') depth++;
+          else if (ch === ']' || ch === ')') {
+            depth--;
+            if (depth === 0 && ch === ']') { close = i; break; }
+          } else if (depth === 1 && e.slice(i, i + 5) === ' for ' && forPos === -1) {
+            forPos = i;
+          }
+        }
+        if (close !== -1 && forPos !== -1) {
+          const body = e.slice(start + 1, forPos).trim();
+          const rest = e.slice(forPos + 5, close).trim();
+          const inM = rest.match(/^([a-zA-Z_]\w*)\s+in\s+(.+)$/);
+          if (inM) {
+            const rep = `Array.from(${transformExpr(inM[2])}, (${inM[1]}) => (${transformExpr(body)}))`;
+            e = e.slice(0, start) + rep + e.slice(close + 1);
+            replaced = true;
+            break;
+          }
         }
       }
-      if (forPos !== -1) {
-        const body = inner.slice(0, forPos).trim();
-        const rest = inner.slice(forPos + 5).trim();
-        const inM = rest.match(/^([a-zA-Z_]\w*)\s+in\s+(.+)$/);
-        if (inM) {
-          e = `Array.from(${transformExpr(inM[2])}, (${inM[1]}) => (${transformExpr(body)}))`;
-        }
-      }
+      if (!replaced) break;
     }
 
     // Python list method .append(...) -> .push(...)
@@ -298,6 +307,10 @@ export function runPythonExploit(code, env) {
     crt_combine: crtCombine,
     icbrt,
     centered_mod: centeredMod,
+    lll_reduce: lllReduce,
+    ec_add: ecAdd,
+    ec_mul: ecMul,
+    xdp_weight16: xdpAddWeight16,
     isqrt: n => Math.floor(Math.sqrt(n)),
     list: arr => Array.from(arr),
     set: arr => Array.from(new Set(arr)),

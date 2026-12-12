@@ -403,10 +403,74 @@ export const CODEX_ARTICLES = {
     `,
     links: ['lattice', 'mod', 'multiround'],
     sandbox: 'lattice'
+  },
+
+  hnp: {
+    id: 'hnp',
+    tier: 'FRONTIER',
+    title: 'Biased-Nonce ECDSA (HNP)',
+    source: 'PILLAR III · NGUYEN–SHPARLINSKI (2002)',
+    summary: 'Even a few leaked MSB bits across 4 ECDSA nonces let 6×6 LLL recover the master private key.',
+    intuition: `
+      <p>Each signature with a small nonce <code>0 &lt; k_i &lt; 64</code> gives a linear modular relation <code>k_i ≡ u_i + t_i·d (mod n)</code>. Stacking 4 signatures into a 6D lattice turns private key <code>d</code> into an ultra-short vector that LLL finds in milliseconds!</p>
+    `,
+    rigour: `
+      <p>Boneh–Venkatesan / Kannan embedding reduces the Hidden Number Problem to SVP in dimension <code>m+2</code>, breaking biased ECDSA nonces with only a handful of signatures.</p>
+    `,
+    links: ['ecdsa', 'lattice', 'lwe'],
+    sandbox: 'lattice'
+  },
+
+  ecc: {
+    id: 'ecc',
+    tier: 'OPERATIVE',
+    title: 'Invalid-Curve ECC Attacks',
+    source: 'PILLAR II · BIEHL–MEYER–MÜLLER (2000)',
+    summary: 'Short-Weierstrass addition ignores curve parameter b — letting weak invalid curves leak d mod q.',
+    intuition: `
+      <p>The slope formula on <code>y² = x³ + ax + b</code> never mentions <code>b</code>! If an ECDH server skips curve membership checks, sending points from weak curves of orders 3, 5, and 7 leaks <code>d mod 3, 5, 7</code> for instant CRT recovery.</p>
+    `,
+    rigour: `
+      <p>Mandatory countermeasure: validate <code>y² ≡ x³ + ax + b (mod p)</code> (or use twist-secure Montgomery curves like Curve25519).</p>
+    `,
+    links: ['pohlig', 'ecdsa', 'bsgs'],
+    sandbox: 'bsgs'
+  },
+
+  sattrail: {
+    id: 'sattrail',
+    tier: 'FRONTIER',
+    title: 'Automated SAT Trail Search',
+    source: 'PILLAR I · LIPMAA–MORIAI · MOUHA · BIRYUKOV',
+    summary: 'How cryptanalysts discover optimal input differences like Speck32/64 Δ₀ = (0x0040, 0x0000) automatically.',
+    intuition: `
+      <p>Instead of guessing trails by hand, feed every single-bit difference through Lipmaa–Moriai's exact additive weight formula across 3 rounds. Bit 6 (<code>0x0040</code>) rotates straight into the carry-free MSB <code>0x8000</code>—beating every other bit!</p>
+    `,
+    rigour: `
+      <p>Modern research encodes <code>xdp⁺</code> constraints as SAT/SMT/MILP clauses to search 8–15 round ARX trails automatically.</p>
+    `,
+    links: ['carries', 'speck', 'multiround'],
+    sandbox: 'carries'
+  },
+
+  lean: {
+    id: 'lean',
+    tier: 'FRONTIER',
+    title: 'Lean 4 Formal Proof Auditing',
+    source: 'PILLAR V · PAPER 2 (22 KERNEL-ONLY PROOFS)',
+    summary: 'Machine-checked proofs eliminate subtle algebraic bugs in multi-round key-recovery papers.',
+    intuition: `
+      <p>In Paper 2, all 22 key identities—Pair-Fold key cancellation, MSB Twin-Key addition symmetry (<code>0xB3 ↔ 0x33</code>), and exact Walsh–Hadamard XOR-convolution—are verified inside the Lean 4 kernel so zero hand-waved assumptions slip through.</p>
+    `,
+    rigour: `
+      <p>Formal verification pairs empirical simulation (OP-13) with deductive certainty: every theorem compiles cleanly against Lean 4's small trusted type-checking kernel.</p>
+    `,
+    links: ['walsh', 'audit', 'multiround'],
+    sandbox: 'walsh'
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'bellcore', 'lattice', 'lwe', 'walsh', 'audit', 'multiround'];
+export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'ecc', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean', 'multiround'];
 
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
@@ -550,6 +614,10 @@ export class CodexController {
     if (id === 'hastad') return Boolean(s.hastad);
     if (id === 'timing') return Boolean(s.timing);
     if (id === 'lwe') return Boolean(s.lwe);
+    if (id === 'hnp') return Boolean(s.hnp);
+    if (id === 'ecc') return Boolean(s.ecc);
+    if (id === 'sattrail') return Boolean(s.sattrail);
+    if (id === 'lean') return Boolean(s.lean);
     if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
     return false;
   }
@@ -1147,30 +1215,34 @@ export class CodexController {
 
   renderConstellationGraph(pane) {
     const pos = {
-      bits: [46, 175],
-      xor: [128, 96],
-      mod: [128, 254],
-      stream: [216, 36],
-      modes: [216, 100],
-      rotate: [216, 164],
-      carries: [216, 228],
-      bsgs: [216, 294],
-      speck: [320, 128],
-      timing: [320, 200],
-      rsa: [320, 266],
-      pohlig: [320, 330],
-      linear: [432, 36],
-      integral: [432, 100],
-      bayes: [432, 164],
-      hastad: [432, 230],
-      ecdsa: [432, 294],
-      bellcore: [432, 356],
-      walsh: [552, 82],
-      audit: [552, 152],
-      cpa: [552, 222],
-      lattice: [552, 294],
-      lwe: [664, 294],
-      multiround: [664, 140]
+      bits: [44, 195],
+      xor: [122, 108],
+      mod: [122, 280],
+      stream: [204, 34],
+      modes: [204, 96],
+      rotate: [204, 158],
+      carries: [204, 222],
+      bsgs: [204, 286],
+      rsa: [204, 350],
+      speck: [302, 126],
+      timing: [302, 196],
+      pohlig: [302, 266],
+      hastad: [302, 336],
+      linear: [406, 34],
+      integral: [406, 96],
+      bayes: [406, 158],
+      ecdsa: [406, 226],
+      ecc: [406, 294],
+      bellcore: [406, 360],
+      sattrail: [518, 60],
+      walsh: [518, 128],
+      audit: [518, 196],
+      cpa: [518, 264],
+      lattice: [518, 334],
+      lean: [634, 100],
+      multiround: [634, 184],
+      hnp: [634, 268],
+      lwe: [634, 348]
     };
     const shortLabels = {
       bits: 'Bits & Hex',
@@ -1189,23 +1261,29 @@ export class CodexController {
       walsh: 'Walsh FWHT',
       lattice: 'Lattice LLL',
       lwe: 'PQC LWE',
+      hnp: 'HNP 6D LLL',
       bsgs: 'BSGS DLog',
       pohlig: 'Pohlig CRT',
       rsa: 'Fermat RSA',
       hastad: 'Hastad e=3',
       ecdsa: 'ECDSA Reuse',
+      ecc: 'Invalid ECC',
       bellcore: 'CRT Fault',
+      sattrail: 'SAT Trail',
       audit: 'Paper Audit',
+      lean: 'Lean 4 QED',
       multiround: '14R Frontier'
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'modes'], ['xor', 'rotate'],
       ['mod', 'carries'], ['mod', 'bsgs'], ['mod', 'rsa'], ['bsgs', 'pohlig'], ['bsgs', 'ecdsa'],
-      ['rsa', 'hastad'], ['rsa', 'bellcore'], ['modes', 'timing'], ['timing', 'cpa'],
-      ['ecdsa', 'lattice'], ['lattice', 'lwe'], ['rotate', 'speck'], ['carries', 'speck'], ['modes', 'speck'],
+      ['pohlig', 'ecc'], ['ecdsa', 'ecc'], ['rsa', 'hastad'], ['rsa', 'bellcore'],
+      ['modes', 'timing'], ['timing', 'cpa'], ['ecdsa', 'lattice'], ['lattice', 'lwe'], ['lattice', 'hnp'],
+      ['ecdsa', 'hnp'], ['rotate', 'speck'], ['carries', 'speck'], ['modes', 'speck'],
       ['speck', 'linear'], ['speck', 'integral'], ['speck', 'bayes'], ['linear', 'walsh'],
-      ['integral', 'walsh'], ['bayes', 'walsh'], ['bayes', 'cpa'], ['cpa', 'bellcore'],
-      ['bayes', 'audit'], ['walsh', 'multiround'], ['audit', 'multiround'], ['lwe', 'multiround']
+      ['integral', 'sattrail'], ['sattrail', 'walsh'], ['bayes', 'walsh'], ['bayes', 'cpa'],
+      ['cpa', 'bellcore'], ['bayes', 'audit'], ['walsh', 'lean'], ['audit', 'lean'],
+      ['walsh', 'multiround'], ['lean', 'multiround'], ['lwe', 'multiround']
     ];
 
     const linesSvg = edges.map(([a, b]) => {
@@ -1237,7 +1315,7 @@ export class CodexController {
       <h2 class="cx-art-title">From Light Switches to 14-Round Walsh Cryptanalysis</h2>
       <p class="cx-art-summary">Mastered concepts ignite emerald as you breach campaign contracts. Amber nodes mark frontier research.</p>
       <div class="cx-sandbox-card" style="padding:10px;overflow-x:auto;">
-        <svg viewBox="0 0 740 404" width="100%" style="min-width:540px;display:block;">
+        <svg viewBox="0 0 705 408" width="100%" style="min-width:540px;display:block;">
           ${linesSvg}
           ${nodesSvg}
         </svg>

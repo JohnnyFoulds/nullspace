@@ -1,6 +1,6 @@
 # NULLSPACE — Cryptanalysis Taxonomy, Ontology & Master Curriculum
 
-A formal 4-dimensional game taxonomy designed to scale NULLSPACE cleanly from **22 playable operations** to **40+ operations** while guiding any player from **zero mathematical prerequisites** to **real IACR ePrint research**.
+A formal 4-dimensional game taxonomy designed to scale NULLSPACE cleanly from **26 playable operations** to **40+ operations** while guiding any player from **zero mathematical prerequisites** to **real IACR ePrint research**.
 
 ---
 
@@ -37,9 +37,9 @@ Every single operation awards up to **3 independent Mastery Stars**:
 
 ---
 
-## Dimension 4: Master 22-Operation Live Curriculum Map (Plus Phase-3 Expansion Slots)
+## Dimension 4: Master 26-Operation Live Curriculum Map
 
-### Implemented & Verified Live (`OP-01` → `OP-22` + `DAILY` + `CIPHER FORGE`)
+### Implemented & Verified Live (`OP-01` → `OP-26` + `DAILY` + `CIPHER FORGE` + `60s DRILL`)
 
 | Op | Name | Pillar | Tier | Prerequisites | Core Technique |
 | :--- | :--- | :--- | :---: | :--- | :--- |
@@ -59,15 +59,13 @@ Every single operation awards up to **3 independent Mastery Stars**:
 | **OP-06** | Bayes Mirror | `SYMMETRIC` | T3 | `OP-05` | Real 4-round Speck32/64 half-transparent Bayes LLR distinguisher |
 | **OP-19** | Smooth Orbit | `PUBLIC_KEY` | T3 | `OP-11` | Pohlig–Hellman smooth-order subgroup reduction + CRT (`p = 211`) |
 | **OP-20** | Hastad Broadcast | `PUBLIC_KEY` | T3 | `OP-16` | Håstad (1988) `e = 3` RSA broadcast + CRT integer cube root |
+| **OP-24** | Invalid Curve | `PUBLIC_KEY` | T3 | `OP-19`, `OP-17` | Biehl–Meyer–Müller invalid-curve ECC confinement over `𝔽_101` + CRT |
 | **OP-09** | Power Pulse | `HARDWARE_RESEARCH` | T3 | `OP-21`, `OP-06` | CHES Correlation Power Analysis (Hamming Weight + Pearson `r`) |
 | **OP-12** | Fault Line | `HARDWARE_RESEARCH` | T3 | `OP-16` | Bellcore (1997) CRT-RSA single-glitch prime cleavage (`gcd`) |
 | **OP-10** | Sheared Lattice | `LATTICE_PQC` | T3 | `OP-11` | Lagrange–Gauss / 2D-LLL basis reduction (`0.008° → 90°`) |
 | **OP-22** | Noisy LWE | `LATTICE_PQC` | T4 | `OP-10` | Regev (2005) Post-Quantum Search-LWE / ML-KEM error decoding |
+| **OP-23** | Biased Nonce HNP | `LATTICE_PQC` | T4 | `OP-10`, `OP-17` | Real 6×6 LLL Hidden Number Problem on 4 biased ECDSA nonces |
+| **OP-25** | SAT Trail Forge | `SYMMETRIC` | T4 | `OP-05`, `OP-18` | Automated 3-round Speck32/64 Lipmaa–Moriai `xdp+` trail search |
 | **OP-07** | Black Vault // 79500 | `SYMMETRIC` | T4 | `OP-06`, `OP-08` | Exact 256-key Walsh–Hadamard (FWHT) XOR-convolution (`O(N log N)`) |
 | **OP-13** | Paper Audit // Flaw | `HARDWARE_RESEARCH` | T4 | `OP-05`, `OP-06` | Empirical falsification of a flawed 2-round Speck32/64 preprint |
-
-### Planned Expansion Slots (`OP-23` → `OP-26`, Phase 3)
-- `OP-23` **Biased Nonce HNP** (`LATTICE_PQC`, T4) — 4D LLL recovery of ECDSA private key from leaked nonce MSB bits.
-- `OP-24` **Invalid-Curve ECC** (`PUBLIC_KEY`, T3) — Small-subgroup confinement on unvalidated curve points.
-- `OP-25` **SAT Trail Forge** (`SYMMETRIC`, T4) — Automated Boolean constraint search for 4–6 round ARX trails.
-- `OP-26` **Lean 4 Identity Audit** (`HARDWARE_RESEARCH`, T4) — Interactive algebraic verification of Pair-Fold & Twin-Key lemmas.
+| **OP-26** | Lean 4 Proof Audit | `HARDWARE_RESEARCH` | T4 | `OP-07`, `OP-13` | Exhaustive verification of Paper 2 Pair-Fold, Twin-Key & FWHT lemmas |

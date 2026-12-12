@@ -13,10 +13,11 @@ Single source of truth for implemented features, curriculum taxonomy progress, a
 - [x] **Zachtronics 3-Axis Pareto Histograms & Live Oscilloscope** — Real-time carrier/leak waveform canvas + `QUERIES / OPS / FOOTPRINT` histograms.
 - [x] **Procedural 4-Bus Web Audio Engine + `MIX` Popover** — Entropy-reactive D-Phrygian/D-min9 dark synth with independent `DRONE / ARP / RAIN / SFX` bus sliders and breach chord resolution (0 KB audio assets).
 - [x] **Non-Intrusive First-Play Interactive Guide** — 3-step onboarding spotlight on OP-01, auto-dismissed on completion or `GOT IT`.
-- [x] **Interactive In-World Codex Wiki (`ARCHIVE // CODEX`)** — 24 hyperlinked articles with `INTUITION | RIGOUR` toggle, live playable math sandboxes, and interactive 24-star SVG **Knowledge Constellation Graph**.
+- [x] **Interactive In-World Codex Wiki (`ARCHIVE // CODEX`)** — 28 hyperlinked articles with `INTUITION | RIGOUR` toggle, live playable math sandboxes, and interactive 28-star SVG **Knowledge Constellation Graph**.
+- [x] **Educational & Replayability Engine** — Progressive **3-Tier Field Hints** (`0/3 → 3/3`), Python 3 **`CHALLENGE` Mode** (blank-out `# TODO` scaffold vs `SOLUTION`), **Non-Blocking Breach Celebration Toast** with 1-click Next Op, **3D Camera Controls** (`⏸/▶` auto-orbit + `⟲` reset), high-DPI adaptive 3D plaques, tactile 3D raycasting across 11 operations, and **60s Mathemagics & Crypto Speed-Drill (`⚡ 60s DRILL`, `web/js/drill.js`)** with streak combos (`×4`) and local high score.
 - [x] **Cipher Forge (`⚡ CIPHER FORGE`, `web/js/forge.js`)** — Zero-backend shareable custom challenge creator encoding custom XOR, Speck32/64 1R, and ECDSA Nonce-Reuse vaults directly into `#forge=...` URLs playable in the full 3D Cyberdeck.
 - [x] **Taxonomy-Driven Operations Hub (`◈ OPS MAP`) + Portable Save Codes** — Pillar & Tier filter pills, Recommended Next Op banner, Prerequisite tags, 3-Star Mastery badges, Operative Clearance Ranks (`CLR-0` → `CLR-Ω`), post-breach Decrypted Intel Drops, v4 base64 Save Code Export/Import (preserving solved + mastery), and **Daily Seeded Zero-Day Bounty** with shareable Breach Receipt.
-- [x] **22 Verified Campaign Operations Covering All 5 Academic Pillars + 21 Bespoke 3D Holograms**:
+- [x] **26 Verified Campaign Operations Covering All 5 Academic Pillars + 25 Bespoke 3D Holograms**:
   - `OP-01` **Ghost Broadcast** *(T0 · Foundations / Book 0)* — Bits, hex nibbles, single-byte XOR cancellation *(Clickable 3D Bit-Prism Vault)*.
   - `OP-02` **Hex Drift** *(T0 · Foundations / Book 0)* — 2-byte repeating XOR stream splitting *(Unwinding 3D Twin-Helix)*.
   - `OP-03` **Clockwork Carry** *(T1 · Foundations / Book I)* — `mod 256` clock addition & Lipmaa–Moriai MSB free differential *(3D Modular Clock + Carry Sparks)*.
@@ -39,16 +40,17 @@ Single source of truth for implemented features, curriculum taxonomy progress, a
   - `OP-20` **Hastad Broadcast** *(T3 · Public-Key — Håstad 1988)* — Three `e = 3` RSA moduli recombined via CRT + exact integer cube root (`M = 1,337`) without factoring *(3D Triple-Prism CRT Convergence Chamber)*.
   - `OP-21` **Timing Leak** *(T2 · HW/Lab — Kocher 1996)* — Remote microsecond early-exit MAC timing oracle stealing `"A7F3"` through `±2.4 µs` jitter *(16-Column Live 3D Chronometer Histogram)*.
   - `OP-22` **Noisy LWE** *(T4 · Lattice/PQC — Regev 2005 / NIST ML-KEM)* — Post-quantum Learning With Errors `mod 97` 2×2 error-hypothesis hyperplane decoder (`s = (19, 43)`) *(3D Noisy Hyperplane Cloud)*.
-- [x] **Automated Verification (`make test`)** — All 22 operations + Cipher Forge round-trip + 4D Ontology integrity + Daily Bounty + starter Python 3 exploits verified mathematically.
+  - `OP-23` **Biased Nonce HNP** *(T4 · Lattice/PQC — Nguyen–Shparlinski 2002)* — Real **6×6 LLL** Hidden Number Problem extracting ECDSA master key `d = 6,137` from 4 biased-nonce signatures *(3D 6D-Tesseract Hypercube Projection + Short-Vector Axis)*.
+  - `OP-24` **Invalid Curve** *(T3 · Public-Key — Biehl–Meyer–Müller 2000)* — Real elliptic curve group law over `𝔽_101` (`y² = x³ + 2x + 3`), invalid-curve confinement (`ord ∈ {3,5,7}`) + CRT recovery (`d = 79`) *(3D Elliptic Torus + 3 Clickable Invalid-Curve Rings)*.
+  - `OP-25` **SAT Trail Forge** *(T4 · Symmetric — Lipmaa–Moriai / Biryukov)* — Automated 3-round Speck32/64 differential trail search proving `Δ₀ = (0x0040, 0x0000)` is the unique weight-3 global optimum *(16-Column Clickable 3D Trail Search Matrix)*.
+  - `OP-26` **Lean 4 Proof Audit** *(T4 · HW/Lab — Paper 2)* — Exhaustive formal identity verification of Pair-Fold Cancellation, MSB Twin-Key Symmetry (`0xB3 ↔ 0x33`), and exact FWHT XOR-Convolution *(3 Clickable Platonic Proof Monoliths + Golden Q.E.D. Halo)*.
+- [x] **Automated Verification (`make test`)** — All 26 operations + Cipher Forge round-trip + 60s Drill generator + 4D Ontology integrity + Daily Bounty + starter Python 3 exploits verified mathematically.
 
 ---
 
-## Prioritized Next Queue — Wave 3 Research Frontier & Production Launch
+## Prioritized Next Queue — Production Launch & Future Waves
 
-1. **[W3-1] OP-23 `BIASED NONCE HNP` (4D LLL Hidden Number Problem on ECDSA)** — Combine Pillar II (ECDSA) + Pillar III (4D LLL) to recover an ECDSA key from partial MSB-leaked nonces.
-2. **[W3-2] OP-24 `INVALID CURVE` (Small-Subgroup ECC Confinement)** — Exploit an elliptic-curve server that forgets to validate point membership on the curve equation.
-3. **[W3-3] OP-25 `SAT TRAIL FORGE` (Automated Trail Search)** — Interactive Boolean/XOR-differential constraint solver introducing MILP/SAT trail search on reduced ARX/SPN rounds.
-4. **[W3-4] OP-26 `LEAN 4 IDENTITY AUDIT`** — Interactive algebraic step verifier for Pair-Fold & Twin-Key lemmas from Paper 2.
-5. **[W3-5] Lazy-Loaded MicroPython WASM Worker (~280 KB)** — On-demand full CPython-compatible runtime in a background Web Worker when requested for advanced custom scripts.
-6. **[W3-6] Suno Adaptive Soundtrack Stems** — Optional `web/audio/tracks.json` + 4-bus crossfader with automatic SFX ducking.
-7. **[W3-7] GitHub Remote & Vercel Live Deployment** — Push `JohnnyFoulds/nullspace` and deploy static `web/` to Vercel with zero-config `vercel.json`.
+1. **[P-1] GitHub Remote & Vercel Live Deployment** — Push `JohnnyFoulds/nullspace` and deploy static `web/` to Vercel with zero-config `vercel.json`.
+2. **[P-2] Lazy-Loaded MicroPython WASM Worker (~280 KB)** — Optional on-demand full CPython-compatible runtime in a background Web Worker when requested for arbitrary custom scripts.
+3. **[P-3] Suno Adaptive Soundtrack Stems** — Optional `web/audio/tracks.json` + 4-bus crossfader with automatic SFX ducking.
+4. **[P-4] Wave 4 Open Research Bounties** — Coppersmith small-root RSA, Meet-in-the-Middle 2DES, Bleichenbacher PKCS#1 v1.5 oracle, and community-submitted ePrint audit challenges.

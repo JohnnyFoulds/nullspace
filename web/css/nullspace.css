@@ -1817,3 +1817,76 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
   width: 210px;
 }
 .forge-input:focus { outline: none; border-color: var(--cyan); }
+
+/* 3D Camera HUD Controls */
+.hud-btn {
+  background: rgba(6, 13, 24, 0.85);
+  border: 1px solid var(--border-hi);
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.hud-btn:hover { background: rgba(0, 240, 255, 0.16); color: #fff; }
+
+/* Progressive 3-Tier Hint Card */
+.hint-card {
+  margin-top: 10px;
+  background: rgba(8, 17, 30, 0.82);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.hint-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 0.6px;
+}
+.hint-card-body {
+  margin-top: 7px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hint-step {
+  padding: 5px 7px;
+  background: rgba(0, 240, 255, 0.06);
+  border-left: 2px solid var(--amber);
+  border-radius: 3px;
+}
+
+/* Non-Blocking Breach Celebration Toast */
+.breach-toast {
+  position: absolute;
+  right: 12px;
+  bottom: 42px;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(4, 18, 18, 0.94);
+  border: 1px solid var(--emerald);
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.35);
+  border-radius: 8px;
+  padding: 8px 11px;
+  pointer-events: auto;
+  max-width: calc(100% - 24px);
+}
+.bt-kicker { font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--emerald); letter-spacing: 0.6px; }
+.bt-title { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: #fff; margin-top: 2px; }
+.bt-actions { display: flex; align-items: center; gap: 5px; }
+
+/* Keep Python 3 toolbar controls single-line */
+.py-actions { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.py-actions button { white-space: nowrap; flex-shrink: 0; }
+.py-badge { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

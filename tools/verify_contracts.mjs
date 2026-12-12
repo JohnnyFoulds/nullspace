@@ -1,8 +1,9 @@
-// Automated mathematical & Python-exploit verification for ALL 22 contracts + Cipher Forge + Daily Bounty + Ontology
+// Automated mathematical & Python-exploit verification for ALL 26 contracts + Cipher Forge + 60s Drill + Daily Bounty + Ontology
 import assert from 'node:assert/strict';
 import { CONTRACTS, CONTRACT_ORDER, buildDailyContract } from '../web/js/contracts.js';
 import { OP_TAXONOMY, PILLARS, TIERS, getOpStars } from '../web/js/ontology.js';
 import { encodeForgePayload, decodeForgePayload, buildForgedContract } from '../web/js/forge.js';
+import { generateDrillQuestion } from '../web/js/drill.js';
 import {
   speck32Round,
   speck32InvRound,
@@ -302,7 +303,49 @@ assert.equal(r22.ok, true, `OP-22 failed: ${r22.error}`);
 assert.deepEqual(lweSub, c22.secretS);
 console.log('✓ OP-22 Noisy LWE (Post-Quantum ML-KEM):', r22.logs.join(' | '));
 
-// 23. Cipher Forge Round-Trip (#forge= URL encoding + Python solve)
+// 23. OP-23 Biased Nonce HNP (Real 6x6 LLL on 4 Biased ECDSA Signatures)
+const c23 = CONTRACTS.hnp.data;
+let hnpSub = null;
+const r23 = runPythonExploit(CONTRACTS.hnp.starterPython, {
+  n: c23.n, B: c23.B, basis: c23.basis.map(r => [...r]), sigs: c23.sigs.map(s => ({ ...s })),
+  oracle: { submit: d => { hnpSub = d; } }
+});
+assert.equal(r23.ok, true, `OP-23 failed: ${r23.error}`);
+assert.equal(hnpSub, c23.privKeyD);
+console.log('✓ OP-23 Biased Nonce HNP (6×6 LLL):', r23.logs.join(' | '));
+
+// 24. OP-24 Invalid Curve ECC (Small-Subgroup Confinement over F_101)
+const c24 = CONTRACTS.ecc.data;
+let eccSub = null;
+const r24 = runPythonExploit(CONTRACTS.ecc.starterPython, {
+  p: c24.p, a: c24.a, probes: c24.probes.map(pr => ({ ord: pr.ord, P: [...pr.P], Q: pr.Q ? [...pr.Q] : null })),
+  oracle: { submit: d => { eccSub = d; } }
+});
+assert.equal(r24.ok, true, `OP-24 failed: ${r24.error}`);
+assert.equal(eccSub, c24.secretD);
+console.log('✓ OP-24 Invalid Curve ECC (𝔽_101): d =', eccSub, 'recovered');
+
+// 25. OP-25 SAT Trail Forge (Automated 3-Round Speck32/64 Lipmaa-Moriai Trail Search)
+const c25 = CONTRACTS.sattrail.data;
+let satSub = null;
+const r25 = runPythonExploit(CONTRACTS.sattrail.starterPython, {
+  oracle: { submit: (dx0, w) => { satSub = { dx0: dx0 & 0xffff, w }; } }
+});
+assert.equal(r25.ok, true, `OP-25 failed: ${r25.error}`);
+assert.equal(satSub.dx0, 0x0040);
+assert.equal(satSub.w, 3);
+console.log('✓ OP-25 SAT Trail Forge (3R Speck32/64):', r25.logs.join(' | '));
+
+// 26. OP-26 Lean 4 Proof Audit (Paper 2 Core Identities Q.E.D.)
+let leanSub = null;
+const r26 = runPythonExploit(CONTRACTS.lean.starterPython, {
+  oracle: { submit_qed: (t1, t2, t3) => { leanSub = [t1, t2, t3]; } }
+});
+assert.equal(r26.ok, true, `OP-26 failed: ${r26.error}`);
+assert.deepEqual(leanSub, [true, true, true]);
+console.log('✓ OP-26 Lean 4 Proof Audit (Paper 2):', r26.logs.join(' | '));
+
+// 27. Cipher Forge Round-Trip (#forge= URL encoding + Python solve)
 const forgeHash = `#forge=${encodeForgePayload({ kind: 'ecdsa', title: 'TEST VAULT', author: 'QA', d: 5555, k: 4444, r: 3333 })}`;
 const decodedSpec = decodeForgePayload(forgeHash);
 const forged = buildForgedContract(decodedSpec);
@@ -316,8 +359,16 @@ assert.equal(fgSub.k, 4444);
 assert.equal(fgSub.d, 5555);
 console.log('✓ Cipher Forge (#forge= URL + Python exploit): round-trip verified');
 
-// 24. Ontology & Curriculum Integrity Check
-assert.equal(CONTRACT_ORDER.length, 22);
+// 28. 60s Mathemagics & Crypto Speed-Drill Generator Check
+for (let i = 0; i < 20; i++) {
+  const q = generateDrillQuestion();
+  assert.equal(q.options.length, 4);
+  assert.ok(q.options.includes(q.answer));
+}
+console.log('✓ 60s Speed-Drill Generator: 20/20 randomized questions verified');
+
+// 29. Ontology & Curriculum Integrity Check
+assert.equal(CONTRACT_ORDER.length, 26);
 for (const id of CONTRACT_ORDER) {
   assert.ok(CONTRACTS[id], `Missing contract ${id}`);
   const meta = OP_TAXONOMY[id];
@@ -327,9 +378,9 @@ for (const id of CONTRACT_ORDER) {
   for (const req of meta.requires) assert.ok(CONTRACTS[req], `Missing prereq ${req} for ${id}`);
 }
 assert.equal(getOpStars('xor', { xor: true }, { xor: { breached: true, coded: true, pareto: true } }), 3);
-console.log('✓ Ontology & 4D Taxonomy Integrity: 22/22 ops verified across 5 Pillars & 5 Tiers');
+console.log('✓ Ontology & 4D Taxonomy Integrity: 26/26 ops verified across 5 Pillars & 5 Tiers');
 
-// 25. Daily Zero-Day Bounty
+// 30. Daily Zero-Day Bounty
 const daily = buildDailyContract('2026-12-12');
 let dailySubmitted = null;
 const rd = runPythonExploit(daily.starterPython, {
@@ -343,4 +394,4 @@ assert.equal(rd.ok, true, `Daily failed: ${rd.error}`);
 assert.equal(dailySubmitted, daily.data.secretKey);
 console.log('✓ DAILY Zero-Day Bounty (2026-12-12):', rd.logs.join(' | '));
 
-console.log('\nALL 22 CAMPAIGN CONTRACTS + CIPHER FORGE + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
+console.log('\nALL 26 CAMPAIGN CONTRACTS + CIPHER FORGE + 60s DRILL + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');

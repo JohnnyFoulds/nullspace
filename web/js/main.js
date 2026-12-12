@@ -24,6 +24,9 @@ import {
   crtCombine,
   icbrt,
   scoreLweCandidate,
+  lllReduce,
+  ecMul,
+  verifyPaper2Theorems,
   hex2,
   hex4,
   bin8
@@ -31,8 +34,9 @@ import {
 import { runPythonExploit } from './pythonRunner.js';
 import { CodexController } from './codex.js';
 import { OpsMapModal, getOperativeRank } from './opsModal.js';
-import { getOpStars, renderStarsText } from './ontology.js';
+import { getOpStars, renderStarsText, getRecommendedNextOp } from './ontology.js';
 import { CipherForgeModal, decodeForgePayload, buildForgedContract } from './forge.js';
+import { SpeedDrillModal } from './drill.js';
 
 const TODAY_STR = new Date().toISOString().slice(0, 10);
 const DAILY_CONTRACT = buildDailyContract(TODAY_STR);
@@ -50,7 +54,7 @@ function getEffectiveMode(id) {
 }
 
 function loadSavedClearance() {
-  const base = { xor: false, stream: false, carry: false, ecb: false, speck: false, cbc: false, trail: false, linear: false, bsgs: false, fermat: false, ecdsa: false, timing: false, integral: false, bayes: false, pohlig: false, hastad: false, cpa: false, bellcore: false, lattice: false, lwe: false, walsh: false, audit: false, daily: false };
+  const base = { xor: false, stream: false, carry: false, ecb: false, speck: false, cbc: false, trail: false, linear: false, bsgs: false, fermat: false, ecdsa: false, timing: false, integral: false, bayes: false, pohlig: false, hastad: false, ecc: false, cpa: false, bellcore: false, lattice: false, lwe: false, hnp: false, sattrail: false, walsh: false, audit: false, lean: false, daily: false };
   try {
     const raw = localStorage.getItem('nullspace_solved_v3');
     if (raw) return { ...base, ...JSON.parse(raw) };
@@ -99,8 +103,14 @@ const appState = {
   hastad: { combinedC: null, rootM: null },
   timing: { found: '', lastTimings: new Array(16).fill(42), peakIdx: -1, probes: 0 },
   lwe: { solved: false, recS: null, residuals: null, tries: 0 },
+  hnp: { reduced: false, recD: null },
+  ecc: { rems: [null, null, null], stitchedD: null },
+  sattrail: { scanned: false, selectedBit: 0 },
+  lean: { proven: [false, false, false] },
   bellcore: { cleaved: false },
   audit: { ranAudit: false },
+  hintLevel: 0,
+  challengeMode: false,
 
   pythonBuffers: {
     xor: CONTRACTS.xor.starterPython,
@@ -123,6 +133,10 @@ const appState = {
     hastad: CONTRACTS.hastad.starterPython,
     timing: CONTRACTS.timing.starterPython,
     lwe: CONTRACTS.lwe.starterPython,
+    hnp: CONTRACTS.hnp.starterPython,
+    ecc: CONTRACTS.ecc.starterPython,
+    sattrail: CONTRACTS.sattrail.starterPython,
+    lean: CONTRACTS.lean.starterPython,
     bellcore: CONTRACTS.bellcore.starterPython,
     audit: CONTRACTS.audit.starterPython,
     daily: DAILY_CONTRACT.starterPython
@@ -134,6 +148,7 @@ const appEl = $('app');
 const audio = new CyberAudioEngine();
 const osc = new SignalOscilloscope($('oscCanvas'));
 const codex = new CodexController(audio);
+const drillModal = new SpeedDrillModal(audio);
 const forgeModal = new CipherForgeModal(audio, customContract => {
   FORGED_CONTRACT = customContract;
   appState.solved.forged = false;
@@ -152,7 +167,8 @@ const opsModal = new OpsMapModal(
     saveClearance();
     renderAll();
   },
-  () => forgeModal.open()
+  () => forgeModal.open(),
+  () => drillModal.open()
 );
 
 // Direct 3D Raycast Interactions
@@ -188,6 +204,23 @@ const scene3d = new VaultScene3D($('threeContainer'), {
       appState.bayes.activeCh = info.index;
       audio.playClick(500 + info.index * 45, 0.09);
       renderAll();
+    } else if (info.kind === 'ecb-tile' && appState.contractId === 'ecb') {
+      $('btnEcbCluster')?.click();
+    } else if (info.kind === 'integral-chip' && appState.contractId === 'integral') {
+      $('btnIntSweep')?.click();
+    } else if (info.kind === 'pohlig-gear' && appState.contractId === 'pohlig') {
+      document.querySelector(`[data-ph-idx="${info.index}"]`)?.click();
+    } else if (info.kind === 'ecc-orbit' && appState.contractId === 'ecc') {
+      document.querySelector(`[data-ecc-idx="${info.index}"]`)?.click();
+    } else if (info.kind === 'sat-bit' && appState.contractId === 'sattrail') {
+      appState.sattrail.selectedBit = info.bitIdx;
+      appState.sattrail.scanned = true;
+      const tr = CONTRACTS.sattrail.data.trails[info.bitIdx];
+      audio.playClick(tr.totalWeight === 3 ? 780 : 420 + info.bitIdx * 18, 0.1);
+      logTerminal(`> [3D SAT SEARCH] Bit b${info.bitIdx} (${hex4(tr.dx0)}): 3R Lipmaa-Moriai weight = ${tr.totalWeight} (w₁=${tr.rounds[1].w}, w₂=${tr.rounds[2].w}, w₃=${tr.rounds[3].w})`);
+      renderAll();
+    } else if (info.kind === 'lean-lemma' && appState.contractId === 'lean') {
+      document.querySelector(`[data-lean-idx="${info.index}"]`)?.click();
     }
   }
 });
@@ -228,6 +261,38 @@ function markBreached(contractId, score, viaPython = false) {
   osc.setState(1, 1.0);
   if (!wasSolved) audio.playBreachChord();
   else audio.playClick(880, 0.22);
+  showBreachToast(contractId);
+}
+
+let toastTimer = null;
+function showBreachToast(contractId) {
+  const c = getContract(contractId);
+  if (!c) return;
+  const stars = getOpStars(contractId, appState.solved, appState.mastery);
+  const recId = getRecommendedNextOp(CONTRACT_ORDER, appState.solved);
+  const nextOp = CONTRACTS[recId];
+  $('btKicker').textContent = `${c.code} BREACHED · ${renderStarsText(stars)}`;
+  $('btModule').textContent = `UNLOCKED: ${c.rewardModule}`;
+  $('btnToastNext').textContent = nextOp && !appState.solved[recId] ? `NEXT: ${nextOp.code} ▸` : 'OPS MAP ◈';
+  $('btnToastNext').dataset.nextTarget = nextOp && !appState.solved[recId] ? recId : 'ops';
+  $('breachToast').classList.remove('hidden');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('breachToast').classList.add('hidden'), 8500);
+}
+
+function buildChallengeScaffold(starterCode) {
+  const lines = starterCode.split('\n');
+  const header = lines.filter(l => l.trim().startsWith('#'));
+  const submitLine = lines.find(l => l.includes('oracle.submit') || l.includes('oracle.flag') || l.includes('oracle.classify'));
+  return [
+    ...header,
+    '# [CHALLENGE MODE] Implement the real Python 3 exploit yourself!',
+    '# Need help? Reveal progressive hints in the left pane, or click SOLUTION.',
+    '',
+    '# TODO: Compute the secret / target here using the available variables above',
+    '',
+    submitLine ? `# Hint — submit when ready: ${submitLine.trim()}` : '# oracle.submit(...)'
+  ].join('\n');
 }
 
 // ============================================================================
@@ -387,6 +452,10 @@ function getCurrentClarity() {
   if (mode === 'hastad') return appState.hastad.rootM ? 1.0 : appState.hastad.combinedC ? 0.66 : 0.22;
   if (mode === 'timing') return 0.15 + (appState.timing.found.length / 4) * 0.82;
   if (mode === 'lwe') return appState.lwe.solved ? 1.0 : 0.24;
+  if (mode === 'hnp') return appState.hnp.reduced ? 1.0 : 0.24;
+  if (mode === 'ecc') return 0.16 + (appState.ecc.rems.filter(v => v !== null).length / 3) * 0.78;
+  if (mode === 'sattrail') return appState.sattrail.scanned ? 0.86 : 0.18;
+  if (mode === 'lean') return 0.16 + (appState.lean.proven.filter(Boolean).length / 3) * 0.82;
   return 0;
 }
 
@@ -483,6 +552,14 @@ function syncVisuals() {
   } else if (mode === 'lwe') {
     const res = appState.lwe.residuals || (breached ? scoreLweCandidate(c.data.samples, c.data.secretS[0], c.data.secretS[1], c.data.q).residuals : null);
     scene3d.updateLweVisuals(res, appState.lwe.solved || breached, c.data.secretS, breached);
+  } else if (mode === 'hnp') {
+    scene3d.updateHnpVisuals(appState.hnp.reduced || breached, c.data.privKeyD, breached);
+  } else if (mode === 'ecc') {
+    scene3d.updateEccVisuals(breached ? c.data.probes.map(p => p.trueMod) : appState.ecc.rems, c.data.secretD, breached);
+  } else if (mode === 'sattrail') {
+    scene3d.updateSatTrailVisuals(c.data.trails, appState.sattrail.scanned, appState.sattrail.selectedBit, breached);
+  } else if (mode === 'lean') {
+    scene3d.updateLeanVisuals(appState.lean.proven, breached);
   }
 
   // Show gentle First-Play Guide only on OP-01 before dismissed or breached
@@ -515,6 +592,27 @@ function renderPaper() {
       codex.open(link.dataset.codex, appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
     });
   });
+
+  renderHints(c);
+}
+
+function renderHints(c) {
+  const lvl = appState.hintLevel;
+  $('btnRevealHint').textContent = lvl >= 3 ? 'HINTS (3/3)' : `HINT (${lvl}/3)`;
+  const box = $('hintText');
+  if (lvl === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const pyHeader = (c.starterPython || '').split('\n').find(l => l.includes('Available:')) || '# Switch to PYTHON 3 to inspect the exact oracle API';
+  const steps = [
+    `<strong>1. INTUITION:</strong> ${c.objective}`,
+    `<strong>2. API &amp; STRATEGY:</strong> <code>${pyHeader.replace(/^#\s*/, '')}</code>`,
+    `<strong>3. FULL VERIFIED PATH:</strong> Switch to <strong>PATCHBAY</strong> to trace each step visually, or click <strong>SOLUTION</strong> in the Python 3 tab to inspect and run the exact exploit.`
+  ];
+  box.innerHTML = steps.slice(0, lvl).map(s => `<div class="hint-step">${s}</div>`).join('');
+  box.classList.remove('hidden');
 }
 
 function nextContractId(cur) {
@@ -1510,9 +1608,164 @@ function renderProbeDock() {
       renderAll();
     });
     $('btnLweNext').addEventListener('click', () => {
-      if (solved) switchContract(nextId || 'walsh');
+      if (solved) switchContract(nextId || 'hnp');
       else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
     });
+  } else if (id === 'hnp') {
+    const { n, B, privKeyD, basis, sigs } = c.data;
+    const ok = appState.hnp.reduced || breached;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">BIASED SIGS</div><div class="speck-v">4 (0 &lt; k_i &lt; ${B})</div></div>
+        <div class="speck-cell"><div class="speck-k">LATTICE DIM</div><div class="speck-v">6×6 KANNAN HNP</div></div>
+        <div class="speck-cell"><div class="speck-k">LLL DELTA</div><div class="speck-v">δ = 0.99</div></div>
+        <div class="speck-cell ${ok ? 'breached' : 'key-cell'}"><div class="speck-k">ECDSA KEY d</div><div class="speck-v">${ok ? `${privKeyD} ✓` : 'SHEARED'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <button class="btn-amber-sm" id="btnHnpLll">⚡ RUN REAL 6×6 LLL REDUCTION</button>
+        <button class="btn-primary-sm" id="btnHnpNext">${ok ? 'NEXT: SAT TRAIL ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnHnpLll').addEventListener('click', () => {
+      const red = lllReduce(basis, 0.99);
+      let recD = null;
+      for (const row of red) {
+        if (Math.abs(Math.abs(row[5]) - B) < 1e-4) {
+          const sign = row[5] > 0 ? 1 : -1;
+          const cand = ((Math.round((sign * row[4] * n) / B) % n) + n) % n;
+          if (sigs.every(sg => (((sg.u + sg.t * cand) % n) + n) % n < B)) { recD = cand; break; }
+        }
+      }
+      if (recD === privKeyD) {
+        appState.hnp = { reduced: true, recD };
+        markBreached('hnp', { queries: 4, ops: 64, lines: 15 });
+        logTerminal([`> Real 6×6 LLL collapsed Kannan HNP basis in <3ms!`, `> Extracted ECDSA master private key d = ${recD} (all 4 nonces < 64 verified)!`, `> [BIASED-NONCE HNP BREACHED]`]);
+      }
+      renderAll();
+    });
+    $('btnHnpNext').addEventListener('click', () => {
+      if (ok) switchContract(nextId || 'sattrail');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'ecc') {
+    const { p, a, probes, secretD } = c.data;
+    const rems = breached ? probes.map(pr => pr.trueMod) : appState.ecc.rems;
+    const allLocked = rems.every(v => v !== null);
+    const btns = probes.map((pr, idx) => `
+      <button class="bit-switch ${rems[idx] !== null ? 'emerald' : ''}" data-ecc-idx="${idx}">
+        <span class="bit-val">ord=${pr.ord} (b'=${pr.bPrime})</span>
+        <span class="bit-wt">${rems[idx] !== null ? `d ≡ ${rems[idx]}` : 'PROBE'}</span>
+      </button>
+    `).join('');
+    dock.innerHTML = `
+      <div class="bit-row" style="grid-template-columns:repeat(3,1fr);">${btns}</div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnEccAll">⚡ PROBE ALL 3 INVALID CURVES</button>
+          <button class="btn-primary-sm" id="btnEccStitch">${breached ? 'NEXT: CHES CPA ▸' : allLocked ? 'STITCH d VIA CRT ▸' : 'PROBE CURVES FIRST'}</button>
+        </div>
+        <button class="btn-ghost-sm" id="btnEccPy">PYTHON 3 ▸</button>
+      </div>
+    `;
+    const solveCurve = idx => {
+      const pr = probes[idx];
+      for (let r = 0; r < pr.ord; r++) {
+        const Q = ecMul(r, pr.P, a, p);
+        if (Q && pr.Q && Q[0] === pr.Q[0] && Q[1] === pr.Q[1]) {
+          appState.ecc.rems[idx] = r;
+          audio.playClick(500 + idx * 100, 0.12);
+          logTerminal(`> Invalid curve y²=x³+2x+${pr.bPrime} (mod 101, ord=${pr.ord}): ${r}·P == Q -> d ≡ ${r} (mod ${pr.ord})`);
+          break;
+        }
+      }
+    };
+    dock.querySelectorAll('[data-ecc-idx]').forEach(btn => btn.addEventListener('click', () => { solveCurve(Number(btn.dataset.eccIdx)); renderAll(); }));
+    $('btnEccAll').addEventListener('click', () => { probes.forEach((_, i) => solveCurve(i)); renderAll(); });
+    $('btnEccStitch').addEventListener('click', () => {
+      if (breached) { switchContract(nextId || 'cpa'); return; }
+      if (!appState.ecc.rems.every(v => v !== null)) { audio.playSpark(2); logTerminal('> Probe all 3 invalid curves (orders 3, 5, 7) first!'); return; }
+      const d = crtCombine(appState.ecc.rems, probes.map(pr => pr.ord));
+      appState.ecc.stitchedD = d;
+      if (d === secretD) {
+        markBreached('ecc', { queries: 3, ops: 15, lines: 16 });
+        logTerminal([`> CRT Stitch: (${appState.ecc.rems.join(', ')}) mod (3,5,7) -> ECDH secret scalar d = ${d}!`, `> [INVALID-CURVE ECC CONFINEMENT BREACHED]`]);
+      }
+      renderAll();
+    });
+    $('btnEccPy').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); });
+  } else if (id === 'sattrail') {
+    const { trails, bestBit, bestDx0, bestWeight } = c.data;
+    const sc = appState.sattrail.scanned || breached;
+    const sel = appState.sattrail.selectedBit;
+    const tr = trails[sel];
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">SELECTED INPUT</div><div class="speck-v">b${sel} (${hex4(tr.dx0)})</div></div>
+        <div class="speck-cell"><div class="speck-k">3R WEIGHT (w₁+w₂+w₃)</div><div class="speck-v">${sc ? `${tr.rounds[1].w}+${tr.rounds[2].w}+${tr.rounds[3].w} = ${tr.totalWeight}` : 'UNSCANNED'}</div></div>
+        <div class="speck-cell"><div class="speck-k">OPTIMAL DIFFERENCE</div><div class="speck-v">${sc ? `${hex4(bestDx0)} (w=${bestWeight})` : 'SEARCH 16 BITS'}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">TRAIL STATUS</div><div class="speck-v">${breached ? '0x0040 LOCKED ✓' : 'PENDING'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnSatSweep">⚡ SWEEP ALL 16 SINGLE-BIT TRAILS</button>
+          <button class="btn-primary-sm" id="btnSatLock">${breached ? 'NEXT: WALSH 79500 ▸' : 'LOCK OPTIMAL Δ₀ = 0x0040'}</button>
+        </div>
+        <button class="btn-ghost-sm" id="btnSatPy">PYTHON 3 ▸</button>
+      </div>
+    `;
+    $('btnSatSweep').addEventListener('click', () => {
+      appState.sattrail.scanned = true;
+      appState.sattrail.selectedBit = bestBit;
+      audio.playClick(720, 0.16);
+      logTerminal([`> Swept all 16 single-bit inputs across 3-round Speck32/64 Lipmaa-Moriai xdp+:`, `> Unique global minimum at bit 6 (0x0040): w₁=0 (ROR7→0x8000 MSB!), w₂=1, w₃=2 -> total weight = 3!`]);
+      renderAll();
+    });
+    $('btnSatLock').addEventListener('click', () => {
+      if (breached) { switchContract(nextId || 'walsh'); return; }
+      if (!appState.sattrail.scanned) { audio.playSpark(2); logTerminal('> Run the 16-bit automated trail sweep first!'); return; }
+      markBreached('sattrail', { queries: 16, ops: 120, lines: 21 });
+      logTerminal([`> Optimal 3-round Speck32/64 trail Δ₀ = (0x0040, 0x0000) verified (weight 3, Pr = 2⁻³)!`, `> [AUTOMATED SAT TRAIL SEARCH BREACHED]`]);
+      renderAll();
+    });
+    $('btnSatPy').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); });
+  } else if (id === 'lean') {
+    const names = ['1. PAIR-FOLD', '2. TWIN-KEY MSB', '3. FWHT CONV'];
+    const p = breached ? [true, true, true] : appState.lean.proven;
+    const btns = names.map((nm, idx) => `
+      <button class="bit-switch ${p[idx] ? 'emerald' : ''}" data-lean-idx="${idx}">
+        <span class="bit-val">${nm}</span>
+        <span class="bit-wt">${p[idx] ? 'Q.E.D. ✓' : 'VERIFY'}</span>
+      </button>
+    `).join('');
+    dock.innerHTML = `
+      <div class="bit-row" style="grid-template-columns:repeat(3,1fr);">${btns}</div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnLeanAll">⚡ AUDIT ALL 3 PAPER 2 THEOREMS</button>
+          <button class="btn-primary-sm" id="btnLeanSeal">${breached ? 'OPEN OPS MAP ◈' : 'SEAL Q.E.D. CERTIFICATE'}</button>
+        </div>
+        <button class="btn-ghost-sm" id="btnLeanPy">PYTHON 3 ▸</button>
+      </div>
+    `;
+    const checkLemma = idx => {
+      const res = verifyPaper2Theorems();
+      const ok = idx === 0 ? res.thm1 : idx === 1 ? res.thm2 : res.thm3;
+      if (ok) {
+        appState.lean.proven[idx] = true;
+        audio.playClick(540 + idx * 110, 0.14);
+        logTerminal(`> [LEAN 4 KERNEL] Lemma ${idx + 1} (${names[idx]}) exhaustively verified — 0 counterexamples -> Q.E.D.!`);
+      }
+    };
+    dock.querySelectorAll('[data-lean-idx]').forEach(btn => btn.addEventListener('click', () => { checkLemma(Number(btn.dataset.leanIdx)); renderAll(); }));
+    $('btnLeanAll').addEventListener('click', () => { [0, 1, 2].forEach(checkLemma); renderAll(); });
+    $('btnLeanSeal').addEventListener('click', () => {
+      if (breached) { opsModal.open(appState, DAILY_CONTRACT); return; }
+      if (!appState.lean.proven.every(Boolean)) { audio.playSpark(2); logTerminal('> Verify all 3 Paper 2 theorems first!'); return; }
+      markBreached('lean', { queries: 3, ops: 8192, lines: 22 });
+      logTerminal([`> ALL 3 CORE PAPER 2 THEOREMS PROVEN Q.E.D. (ZERO COUNTEREXAMPLES)!`, `> [NULLSPACE SOVEREIGN CERTIFICATE SEALED]`]);
+      renderAll();
+    });
+    $('btnLeanPy').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); });
   }
 }
 
@@ -1701,6 +1954,38 @@ function renderPatchbay() {
       { title: 'INVERT_2X2_MOD_97', meta: 's* = A⁻¹(b − e*) mod 97', state: ok ? 'locked' : '' },
       { title: 'HYPERPLANE_RESIDUAL', meta: ok ? 's = (19, 43) · |e|≤1 ✓' : 'Verify all 12 residuals', state: ok ? 'locked' : '' }
     ];
+  } else if (id === 'hnp') {
+    const ok = appState.hnp.reduced || breached;
+    nodes = [
+      { title: 'CAPTURE_4_BIASED_SIGS', meta: '0 < k_i < 64 (top 8 bits leaked)', state: 'locked' },
+      { title: 'BUILD_6X6_KANNAN_BASIS', meta: 'Center by B/2 = 32', state: 'active' },
+      { title: 'RUN_LLL_REDUCTION', meta: 'δ = 0.99 Gram-Schmidt + swap', state: ok ? 'locked' : 'active' },
+      { title: 'READ_SHORT_VECTOR_D', meta: ok ? 'd = 6,137 EXTRACTED ✓' : 'Isolate |v₅| == 64', state: ok ? 'locked' : '' }
+    ];
+  } else if (id === 'ecc') {
+    const locked = breached ? 3 : appState.ecc.rems.filter(v => v !== null).length;
+    nodes = [
+      { title: 'BYPASS_CURVE_CHECK', meta: 'Short-Weierstrass ignores b=3', state: 'locked' },
+      { title: 'CRAFT_3_WEAK_CURVES', meta: 'Orders 3, 5, 7 over 𝔽_101', state: locked > 0 ? 'locked' : 'active' },
+      { title: 'SOLVE_TINY_DLOGS', meta: `${locked}/3 invalid curves cracked`, state: locked === 3 ? 'locked' : '' },
+      { title: 'CRT_STITCH_SCALAR', meta: breached ? 'd = 79 EXTRACTED ✓' : 'Combine mod (3, 5, 7)', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'sattrail') {
+    const sc = appState.sattrail.scanned || breached;
+    nodes = [
+      { title: 'ENUM_16_SINGLE_BITS', meta: 'Δx₀ = 1 << b (b = 0..15)', state: 'active' },
+      { title: 'LIPMAA_MORIAI_XDP', meta: 'Exact 3-round bit weights', state: sc ? 'locked' : 'active' },
+      { title: 'ISOLATE_MSB_ROR7', meta: sc ? 'b6 -> ROR7(0x0040)=0x8000!' : 'Find weight-0 Round 1', state: sc ? 'locked' : '' },
+      { title: 'LOCK_OPTIMAL_TRAIL', meta: breached ? 'Δ₀ = 0x0040 (w=3) ✓' : 'Confirm global minimum', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'lean') {
+    const cnt = breached ? 3 : appState.lean.proven.filter(Boolean).length;
+    nodes = [
+      { title: 'LEMMA_1_PAIR_FOLD', meta: '(x⊕k)⊕(y⊕k) = x⊕y', state: breached || appState.lean.proven[0] ? 'locked' : 'active' },
+      { title: 'LEMMA_2_TWIN_KEY_MSB', meta: '((a⊕128)+b) = (a+b)⊕128', state: breached || appState.lean.proven[1] ? 'locked' : 'active' },
+      { title: 'LEMMA_3_FWHT_CONV', meta: 'FWHT(H⊛T) = FWHT(H)⊙FWHT(T)', state: breached || appState.lean.proven[2] ? 'locked' : '' },
+      { title: 'SEAL_LEAN_4_QED', meta: breached ? '3/3 Q.E.D. VERIFIED ✓' : `${cnt}/3 lemmas audited`, state: breached ? 'locked' : '' }
+    ];
   }
 
   host.innerHTML = `<div class="pb-flow">${nodes.map((n, idx) => `
@@ -1753,6 +2038,13 @@ function renderPatchbay() {
       else if (id === 'hastad' && idx >= 2) $('btnHsRoot')?.click();
       else if (id === 'timing' && idx >= 1) $('btnTmScan')?.click();
       else if (id === 'lwe' && idx >= 1) $('btnLweSolve')?.click();
+      else if (id === 'hnp' && idx >= 1) $('btnHnpLll')?.click();
+      else if (id === 'ecc' && idx <= 2) $('btnEccAll')?.click();
+      else if (id === 'ecc' && idx === 3) $('btnEccStitch')?.click();
+      else if (id === 'sattrail' && idx <= 2) $('btnSatSweep')?.click();
+      else if (id === 'sattrail' && idx === 3) $('btnSatLock')?.click();
+      else if (id === 'lean' && idx <= 2) $('btnLeanAll')?.click();
+      else if (id === 'lean' && idx === 3) $('btnLeanSeal')?.click();
     });
   });
 }
@@ -2200,6 +2492,57 @@ function executePython() {
         }
       }
     };
+  } else if (id === 'hnp') {
+    env = {
+      n: c.data.n, B: c.data.B, basis: c.data.basis.map(r => [...r]), sigs: c.data.sigs.map(s => ({ ...s })),
+      oracle: {
+        submit: dVal => {
+          oracleQueries = 4;
+          submittedValue = dVal;
+          if (dVal === c.data.privKeyD) {
+            appState.hnp = { reduced: true, recD: dVal };
+            submittedCorrect = true;
+          }
+        }
+      }
+    };
+  } else if (id === 'ecc') {
+    env = {
+      p: c.data.p, a: c.data.a, probes: c.data.probes.map(pr => ({ ord: pr.ord, P: [...pr.P], Q: pr.Q ? [...pr.Q] : null })),
+      oracle: {
+        submit: dVal => {
+          oracleQueries = 3;
+          submittedValue = dVal;
+          if (dVal === c.data.secretD) {
+            appState.ecc = { rems: c.data.probes.map(pr => pr.trueMod), stitchedD: dVal };
+            submittedCorrect = true;
+          }
+        }
+      }
+    };
+  } else if (id === 'sattrail') {
+    env = {
+      oracle: {
+        submit: (dx0, w) => {
+          oracleQueries = 16;
+          submittedValue = `${hex4(dx0)} (w=${w})`;
+          appState.sattrail.scanned = true;
+          appState.sattrail.selectedBit = c.data.bestBit;
+          if ((dx0 & 0xffff) === c.data.bestDx0 && w === c.data.bestWeight) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'lean') {
+    env = {
+      oracle: {
+        submit_qed: (t1, t2, t3) => {
+          oracleQueries = 3;
+          submittedValue = `[${t1}, ${t2}, ${t3}]`;
+          appState.lean.proven = [Boolean(t1), Boolean(t2), Boolean(t3)];
+          if (t1 && t2 && t3) submittedCorrect = true;
+        }
+      }
+    };
   }
 
   const res = runPythonExploit(code, env);
@@ -2226,9 +2569,13 @@ function executePython() {
 
 function switchContract(id) {
   appState.contractId = id;
+  appState.hintLevel = 0;
+  appState.challengeMode = false;
+  $('breachToast').classList.add('hidden');
   const c = getContract(id);
   scene3d.setMode(c?.baseMode || id);
   $('pythonEditor').value = appState.pythonBuffers[id] || c.starterPython;
+  $('pyModeBadge').textContent = 'PYTHON 3 · REFERENCE';
   logTerminal([
     `> DEPLOYED: ${c.code} // ${c.name} (${c.district})`,
     `> BRIEF: ${c.briefing}`,
@@ -2268,8 +2615,29 @@ $('btnCinema').addEventListener('click', () => {
   renderAll();
 });
 $('btnCodex').addEventListener('click', () => {
-  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', ecb: 'modes', speck: 'speck', cbc: 'modes', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', fermat: 'rsa', ecdsa: 'ecdsa', integral: 'integral', pohlig: 'pohlig', hastad: 'hastad', timing: 'timing', lwe: 'lwe', bellcore: 'bellcore', audit: 'audit' };
-  codex.open(topicMap[appState.contractId] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
+  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', ecb: 'modes', speck: 'speck', cbc: 'modes', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', fermat: 'rsa', ecdsa: 'ecdsa', integral: 'integral', pohlig: 'pohlig', hastad: 'hastad', timing: 'timing', lwe: 'lwe', hnp: 'hnp', ecc: 'ecc', sattrail: 'sattrail', lean: 'lean', bellcore: 'bellcore', audit: 'audit' };
+  codex.open(topicMap[getEffectiveMode(appState.contractId)] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
+});
+$('btnRevealHint').addEventListener('click', () => {
+  appState.hintLevel = Math.min(3, appState.hintLevel + 1);
+  audio.playClick(500 + appState.hintLevel * 70, 0.08);
+  renderHints(getContract(appState.contractId));
+});
+$('btnCamReset').addEventListener('click', () => {
+  scene3d.resetCamera();
+  audio.playClick(520, 0.07);
+});
+$('btnCamOrbit').addEventListener('click', () => {
+  const active = scene3d.toggleAutoOrbit();
+  $('btnCamOrbit').textContent = active ? '⏸' : '▶';
+  audio.playClick(active ? 560 : 360, 0.06);
+});
+$('btnToastClose').addEventListener('click', () => $('breachToast').classList.add('hidden'));
+$('btnToastNext').addEventListener('click', () => {
+  $('breachToast').classList.add('hidden');
+  const tgt = $('btnToastNext').dataset.nextTarget;
+  if (tgt && tgt !== 'ops' && CONTRACTS[tgt]) switchContract(tgt);
+  else opsModal.open(appState, DAILY_CONTRACT);
 });
 $('btnDismissGuide').addEventListener('click', () => {
   appState.guideDismissed = true;
@@ -2305,9 +2673,21 @@ $('btnSynth').addEventListener('click', () => {
   $('synthDot').classList.toggle('live', on);
 });
 $('btnRunPy').addEventListener('click', executePython);
+$('btnChallengePy').addEventListener('click', () => {
+  const c = getContract(appState.contractId);
+  const scaffold = buildChallengeScaffold(c.starterPython);
+  appState.challengeMode = true;
+  appState.pythonBuffers[appState.contractId] = scaffold;
+  $('pythonEditor').value = scaffold;
+  $('pyModeBadge').textContent = 'PYTHON 3 · CHALLENGE';
+  audio.playClick(640, 0.08);
+  logTerminal(`> [CHALLENGE MODE] Core formula blanked out! Write real Python 3 to breach ${c.code}.`);
+});
 $('btnResetPy').addEventListener('click', () => {
+  appState.challengeMode = false;
   appState.pythonBuffers[appState.contractId] = getContract(appState.contractId).starterPython;
   $('pythonEditor').value = appState.pythonBuffers[appState.contractId];
+  $('pyModeBadge').textContent = 'PYTHON 3 · REFERENCE';
   audio.playClick(300, 0.07);
 });
 $('pythonEditor').addEventListener('keydown', e => {

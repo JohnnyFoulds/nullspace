@@ -62,7 +62,7 @@
           <span id="synthLabel">SYNTH</span>
         </button>
         <button id="btnMix" class="btn-ghost-sm" title="Open 4-Bus Audio Mixer">MIX</button>
-        <div id="statusBadge" class="status-badge">[CLR-0 · 0/22]</div>
+        <div id="statusBadge" class="status-badge">[CLR-0 · 0/26]</div>
       </div>
     </header>
 
@@ -96,6 +96,13 @@
             <div class="margin-label">// MARGIN NOTE · V.</div>
             <p id="marginNoteText"></p>
           </div>
+          <div class="hint-card" id="hintCard">
+            <div class="hint-card-head">
+              <span>// PROGRESSIVE FIELD HINTS</span>
+              <button id="btnRevealHint" class="btn-ghost-sm">HINT (0/3)</button>
+            </div>
+            <div id="hintText" class="hint-card-body hidden"></div>
+          </div>
           <div id="intelDropCard" class="intel-drop hidden">
             <div class="intel-drop-head">// DECRYPTED INTEL DROP</div>
             <p id="intelDropText"></p>
@@ -118,8 +125,22 @@
             <div class="hud-kicker" id="hudAct">ACT 01 // ZERO-PREREQ</div>
             <div class="hud-sub" id="hudObjective"></div>
           </div>
-          <div class="hud-overlay hud-tr">
+          <div class="hud-overlay hud-tr" style="display:flex;align-items:center;gap:5px;pointer-events:auto;">
             <span class="hud-chip" id="hudTelemetry">DRAG TO ORBIT · CLICK 3D NODES</span>
+            <button id="btnCamOrbit" class="hud-btn" title="Pause/Resume 3D auto-orbit">⏸</button>
+            <button id="btnCamReset" class="hud-btn" title="Reset 3D camera angle">⟲</button>
+          </div>
+
+          <!-- Non-Blocking Cybernetic Breach Celebration Toast -->
+          <div id="breachToast" class="breach-toast hidden">
+            <div class="bt-left">
+              <div class="bt-kicker" id="btKicker">LOCK BREACHED · ★★★</div>
+              <div class="bt-title" id="btModule">MODULE UNLOCKED</div>
+            </div>
+            <div class="bt-actions">
+              <button id="btnToastNext" class="btn-primary-sm">NEXT OP ▸</button>
+              <button id="btnToastClose" class="btn-ghost-sm">✕</button>
+            </div>
           </div>
 
           <!-- Non-Intrusive First-Play 3-Step Guide (Auto-dismissible) -->
@@ -166,10 +187,11 @@
         <!-- Real Python 3 Code Editor -->
         <div id="pythonView" class="workbench-area hidden">
           <div class="py-toolbar">
-            <span class="py-badge">PYTHON 3 SANDBOX · &lt;5ms</span>
+            <span class="py-badge" id="pyModeBadge">PYTHON 3 · REFERENCE</span>
             <div class="py-actions">
-              <button id="btnResetPy" class="btn-ghost-sm">RESET</button>
-              <button id="btnRunPy" class="btn-primary-sm">▶ RUN EXPLOIT</button>
+              <button id="btnChallengePy" class="btn-amber-sm" title="Blank out the core formula to solve it yourself as a coding puzzle">CHALLENGE</button>
+              <button id="btnResetPy" class="btn-ghost-sm" title="Restore full working reference script">SOLUTION</button>
+              <button id="btnRunPy" class="btn-primary-sm">▶ RUN</button>
             </div>
           </div>
           <textarea id="pythonEditor" class="python-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
