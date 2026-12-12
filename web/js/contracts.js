@@ -1,7 +1,7 @@
 // NULLSPACE // 3 Progressive Real-Math Contracts
 // Grounded in "The Elements of Arithmetic" (Book 0) -> "Mathematical Foundations" (Book I) -> Speck32/64.
 
-import { speck32Round, hex2, hex4 } from './crypto.js';
+import { speck32Round, generateSpeck2Pairs, hex2, hex4 } from './crypto.js';
 
 const C1_PLAIN = 'NODE:79500';
 const C1_KEY = 0x5a; // 01011010
@@ -11,6 +11,13 @@ const C3_X0 = 0x6574;
 const C3_Y0 = 0x694c;
 const C3_KEY = 0x1918;
 const [C3_X1, C3_Y1] = speck32Round(C3_X0, C3_Y0, C3_KEY);
+
+// OP-04: Real 2-round Speck32/64 Differential Key Recovery (bits 9..13 unknown: 32 candidates)
+const C4_K0 = 0x1918;
+const C4_LOW_MASK = 0x0118;
+const C4_SECRET_SLICE = 21; // 0x15 -> (21 << 9) | 0x0118 = 0x2B18
+const C4_K1 = ((C4_SECRET_SLICE << 9) | C4_LOW_MASK) & 0xffff;
+const C4_PAIRS = generateSpeck2Pairs(C4_K0, C4_K1, 64, 79500);
 
 export const CONTRACTS = {
   xor: {
@@ -171,7 +178,68 @@ oracle.submit(k0)
       ops: { label: 'CYCLES', bars: [90, 44, 26, 15, 10, 48], ideal: 3 },
       lines: { label: 'FOOTPRINT', bars: [38, 92, 66, 32, 15, 8], ideal: 5 }
     }
+  },
+
+  trail: {
+    id: 'trail',
+    act: 'ACT 04 // DIFFERENTIAL SKYLINE',
+    code: 'OP-04',
+    name: 'NOISY TRAIL',
+    subtitle: '2-Round Speck32/64 Partial-Decryption Differential Key Recovery',
+    sourceTag: 'PAPER 1 · REAL 2-ROUND SPECK32/64 ATTACK',
+    difficulty: 'CRYPTANALYST',
+    data: {
+      k0: C4_K0,
+      lowMask: C4_LOW_MASK,
+      secretSlice: C4_SECRET_SLICE,
+      secretK1: C4_K1,
+      pairs: C4_PAIRS
+    },
+    objective: 'Fire chosen pairs (Δx₀ = 0x0040) at the 2-round Speck32/64 vault, unwind Round 2 across all 32 candidate towers, and lock onto the lone 100% spike!',
+    paperTitle: 'PREPRINT 04-D // 2-ROUND DIFFERENTIAL KEY RECOVERY',
+    paperFieldNotes: `
+      <h3>Combine Everything You Learned Into a Real Attack</h3>
+      <p>With <strong>2 rounds</strong> of <button class="codex-link" data-codex="speck">Speck32/64</button>, the middle state is hidden—so you can't peel <code>k₁</code> from a single pair like OP-03.</p>
+      <p><strong>Here's the Masterstroke:</strong> Inject pairs differing by <code>Δx₀ = 0x0040</code>. By <button class="codex-link" data-codex="rotate">ROR7</button> + <button class="codex-link" data-codex="carries">the Silent Top Bit (0x8000)</button>, Round 1 ALWAYS produces intermediate difference <code>Δx₁ = 0x8000</code>—no matter what <code>k₀</code> is!</p>
+      <p class="highlight"><strong>The 3D Key Skyline:</strong> Cold-boot telemetry recovered the low byte of <code>k₁</code> (<code>0x__18</code>), leaving 32 candidate towers for bits <code>9..13</code>. For each guess, unwind Round 2 and count how often <code>Δx₁ == 0x8000</code>. Wrong keys get battered by carries; the <strong>ONE true key</strong> rises straight to 100%!</p>
+    `,
+    paperRigour: `
+      <h3>Algorithm 4.1 — Last-Round Partial Decryption Distinguisher</h3>
+      <p>Given input difference $\\Delta_0 = (\\texttt{0x0040}, \\texttt{0x0000})$, Round 1 satisfies $\\Delta_1 = (\\texttt{0x8000}, \\texttt{0x8000})$ with probability $1$ over all $k_0 \\in \\mathbb{F}_2^{16}$.</p>
+      <p>For each candidate $k_1^* = (g \\ll 9) \\mid \\texttt{0x0118}$ ($g \\in \\{0,\\dots,31\\}$) and ciphertext pair $(C, C')$, compute $(x_1^*, y_1^*) = R_{k_1^*}^{-1}(C)$ and accumulate:</p>
+      <div class="eq-box">S(k₁*) = ∑ 𝟙[ x₁* ⊕ x₁'* = 0x8000 ]</div>
+      <p>The true key scores $S(k_1) = N$. Nearby wrong keys differing only in high bits survive more pairs—creating the classic <em>wrong-key landscape</em> until enough pairs separate the lone peak. This scales via <button class="codex-link frontier" data-codex="multiround">Walsh-Domain Bayesian Scoring</button> to 14 rounds (Seed 79500).</p>
+    `,
+    marginNote: '"Fire batches of 16 pairs and watch the 3D amphitheater! Notice how nearby high-bit wrong keys stay tall at first—fire more pairs until ONE golden tower stands alone at 100%." — V.',
+    starterPython: `# Real Python 3 — 2-Round Speck32/64 Differential Key Recovery!
+# Available: oracle.get_pairs(n) -> list of [ax2, ay2, bx2, by2]
+#            speck32_inv_round(x, y, k), low_mask (0x0118), oracle.submit(k1)
+
+pairs = oracle.get_pairs(48)
+best_k1 = 0
+best_hits = -1
+
+for g in range(32):
+    k_guess = (g << 9) | low_mask
+    hits = 0
+    for ax2, ay2, bx2, by2 in pairs:
+        ax1, ay1 = speck32_inv_round(ax2, ay2, k_guess)
+        bx1, by1 = speck32_inv_round(bx2, by2, k_guess)
+        if (ax1 ^ bx1) == 0x8000:
+            hits += 1
+    if hits > best_hits:
+        best_hits = hits
+        best_k1 = k_guess
+
+print("BEST k1:", hex(best_k1), "SCORE:", best_hits, "/", len(pairs))
+oracle.submit(best_k1)
+`,
+    benchmarks: {
+      queries: { label: 'PAIRS', bars: [45, 92, 65, 38, 20, 10], ideal: 16 },
+      ops: { label: 'CYCLES', bars: [35, 85, 72, 40, 22, 12], ideal: 1600 },
+      lines: { label: 'FOOTPRINT', bars: [28, 78, 90, 45, 22, 10], ideal: 14 }
+    }
   }
 };
 
-export const CONTRACT_ORDER = ['xor', 'carry', 'speck'];
+export const CONTRACT_ORDER = ['xor', 'carry', 'speck', 'trail'];

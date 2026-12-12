@@ -124,3 +124,64 @@ export function bin8(n) {
 export function bin16(n) {
   return (n & 0xffff).toString(2).padStart(16, '0');
 }
+
+/**
+ * Exact 2-round Speck32/64 encryption using round keys (k0, k1).
+ */
+export function speck32Encrypt2(x0, y0, k0, k1) {
+  const [x1, y1] = speck32Round(x0, y0, k0);
+  return speck32Round(x1, y1, k1);
+}
+
+/**
+ * Deterministic PRNG (mulberry32) for reproducible chosen-plaintext differential pairs.
+ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0);
+  };
+}
+
+/**
+ * Generates `count` real 2-round Speck32/64 chosen-plaintext ciphertext pairs
+ * with input difference Δ0 = (0x0040, 0x0000) -> exact 1-round diff (0x8000, 0x8000).
+ */
+export function generateSpeck2Pairs(k0, k1, count = 32, seed = 79500) {
+  const rng = mulberry32(seed);
+  const pairs = [];
+  for (let i = 0; i < count; i++) {
+    const x0 = rng() & 0xffff;
+    const y0 = rng() & 0xffff;
+    const [ax2, ay2] = speck32Encrypt2(x0, y0, k0, k1);
+    const [bx2, by2] = speck32Encrypt2(x0 ^ 0x0040, y0, k0, k1);
+    pairs.push([ax2, ay2, bx2, by2]);
+  }
+  return pairs;
+}
+
+/**
+ * Scores all 32 candidate round-2 keys on bits 9..13: kGuess = (g << 9) | lowMask
+ * against a set of 2-round Speck32/64 ciphertext pairs (Δ0 = 0x0040, 0x0000)
+ * by partially inverting Round 2 and checking whether Δx1 == 0x8000.
+ */
+export function scoreSpeck2Candidates(pairs, lowMask = 0x0118) {
+  const scores = new Array(32).fill(0);
+  for (let g = 0; g < 32; g++) {
+    const kGuess = ((g << 9) | lowMask) & 0xffff;
+    let hits = 0;
+    for (let i = 0; i < pairs.length; i++) {
+      const [ax2, ay2, bx2, by2] = pairs[i];
+      const [ax1] = speck32InvRound(ax2, ay2, kGuess);
+      const [bx1] = speck32InvRound(bx2, by2, kGuess);
+      if ((ax1 ^ bx1) === 0x8000) hits++;
+    }
+    scores[g] = hits;
+  }
+  return scores;
+}
+

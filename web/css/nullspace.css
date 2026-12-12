@@ -1437,3 +1437,39 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
   .cx-readout-grid { grid-template-columns: repeat(2, 1fr); }
   .cx-rot-strip { grid-template-columns: repeat(8, 1fr); }
 }
+
+/* ============================================================================
+   HOLLYWOOD FUI POLISH: ANIMATED PATCHBAY PULSES & 3D RAYCAST HUD
+============================================================================ */
+.hud-chip.hot {
+  color: var(--amber);
+  border-color: rgba(255, 176, 32, 0.65);
+  background: rgba(255, 176, 32, 0.14);
+  box-shadow: 0 0 12px rgba(255, 176, 32, 0.35);
+}
+
+.pb-wire-svg {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 18px;
+}
+
+@keyframes wireFlow {
+  from { stroke-dashoffset: 10; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes pulseDrop {
+  0% { transform: translateY(-7px); opacity: 0.2; }
+  50% { opacity: 1; }
+  100% { transform: translateY(7px); opacity: 0.2; }
+}
+
+.wire-dash {
+  animation: wireFlow 0.9s linear infinite;
+}
+
+.wire-pulse {
+  animation: pulseDrop 1.2s ease-in-out infinite;
+}
