@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NULLSPACE // Cyberpunk Real-Math Cryptanalysis Deck</title>
+  <meta name="theme-color" content="#05080f" />
+  <link rel="stylesheet" href="./css/nullspace.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app" class="cyberdeck">
+    <!-- TOP TELEMETRY BAR -->
+    <header class="topbar">
+      <div class="brand-cluster">
+        <div class="reticle-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26">
+            <circle cx="16" cy="16" r="11" fill="none" stroke="#00F0FF" stroke-width="1.6" stroke-dasharray="5 3"/>
+            <circle cx="16" cy="16" r="4.5" fill="none" stroke="#FFB020" stroke-width="1.6"/>
+            <line x1="16" y1="1" x2="16" y2="7" stroke="#00F0FF" stroke-width="1.6"/>
+            <line x1="16" y1="25" x2="16" y2="31" stroke="#00F0FF" stroke-width="1.6"/>
+            <line x1="1" y1="16" x2="7" y2="16" stroke="#00F0FF" stroke-width="1.6"/>
+            <line x1="25" y1="16" x2="31" y2="16" stroke="#00F0FF" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">NULLSPACE <span class="sys-ver">SYS.VER // 0.1.0-PROTO</span></div>
+          <div class="brand-sub" id="sessionTelemetry">SESSION: OP-01 // GHOST BROADCAST</div>
+        </div>
+      </div>
+
+      <!-- Contract Mission Selector -->
+      <nav class="contract-strip" aria-label="Contracts">
+        <button class="contract-pill active" data-contract="xor">
+          <span class="pill-code">OP-01</span>
+          <span class="pill-name">Ghost Broadcast</span>
+        </button>
+        <button class="contract-pill" data-contract="carry">
+          <span class="pill-code">OP-02</span>
+          <span class="pill-name">Clockwork Carry</span>
+        </button>
+        <button class="contract-pill" data-contract="speck">
+          <span class="pill-code">OP-03</span>
+          <span class="pill-name">Glass Round (Speck32)</span>
+        </button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="top-controls">
+        <div class="segmented" title="Preview adaptive responsive layout">
+          <button id="btnDesktopView" class="seg-btn active">RIG</button>
+          <button id="btnMobileView" class="seg-btn">POCKET</button>
+        </div>
+        <button id="btnSynth" class="btn-synth" title="Toggle procedural cyberpunk Web Audio synth">
+          <span class="pulse-dot" id="synthDot"></span>
+          <span id="synthLabel">SYNTH: OFF</span>
+        </button>
+        <div id="statusBadge" class="status-badge">[ONLINE]</div>
+      </div>
+    </header>
+
+    <!-- MAIN DECK WORKSPACE -->
+    <main class="deck-main" id="deckMain">
+      <!-- LEFT PANE: DIEGETIC PREPRINT (arXiv://DARK) -->
+      <aside class="panel panel-paper" data-pane="paper">
+        <div class="panel-head">
+          <span class="panel-title" id="paperHeader">PREPRINT // arXiv://DARK</span>
+          <div class="segmented">
+            <button id="btnFieldNotes" class="seg-btn active">NOTES</button>
+            <button id="btnRigour" class="seg-btn">RIGOUR</button>
+          </div>
+        </div>
+        <div class="panel-scroll paper-body">
+          <div class="source-chip" id="sourceTag">BOOK 0 · ELEMENTS OF ARITHMETIC</div>
+          <div id="paperHtml" class="paper-prose"></div>
+          <div class="margin-card">
+            <div class="margin-label">// MARGIN NOTE · V.</div>
+            <p id="marginNoteText"></p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER PANE: 3D THREE.JS VAULT VIEWPORT + TACTILE PROBE CONTROLS -->
+      <section class="panel panel-viewport" data-pane="probe">
+        <div class="panel-head">
+          <span class="panel-title" id="viewportTitle">3D VAULT // BIT-PRISM CORE</span>
+          <span class="metric-pill" id="clarityMetric">ENTROPY: 100%</span>
+        </div>
+
+        <div class="viewport-stage">
+          <div id="threeContainer" class="three-mount"></div>
+
+          <!-- Holographic Corner HUD Overlays -->
+          <div class="hud-overlay hud-tl">
+            <div class="hud-kicker" id="hudAct">ACT 01 // ZERO-PREREQ</div>
+            <div class="hud-sub" id="hudObjective"></div>
+          </div>
+          <div class="hud-overlay hud-tr">
+            <span class="hud-chip" id="hudTelemetry">DRAG TO ORBIT</span>
+          </div>
+
+          <!-- Entropy Collapse Progress Strip -->
+          <div class="entropy-bar-wrap">
+            <div class="entropy-bar-track">
+              <div id="entropyFill" class="entropy-bar-fill" style="width: 0%"></div>
+            </div>
+            <div class="entropy-bar-meta">
+              <span id="entropyLabel">SIGNAL LOCK: 0%</span>
+              <span id="breachBanner" class="breach-banner hidden">KEY RECOVERED // LOCK BREACHED</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tactile Interactive Probe Dock -->
+        <div id="probeDock" class="probe-dock"></div>
+      </section>
+
+      <!-- RIGHT PANE: DUAL WORKBENCH (PATCHBAY <-> REAL PYTHON 3) + TERMINAL READOUT -->
+      <aside class="panel panel-workbench" data-pane="workbench">
+        <div class="panel-head">
+          <span class="panel-title">CIPHER EXPLOIT WORKBENCH</span>
+          <div class="segmented">
+            <button id="btnModePatchbay" class="seg-btn active">PATCHBAY</button>
+            <button id="btnModePython" class="seg-btn">PYTHON 3</button>
+          </div>
+        </div>
+
+        <!-- Patchbay Visual Node Graph -->
+        <div id="patchbayView" class="workbench-area">
+          <div id="patchbayCanvas" class="patchbay-canvas"></div>
+          <div class="patchbay-footer">
+            <span class="hint-text">Interactive modular circuit — mirrors real Python 3</span>
+            <button id="btnBridgePython" class="btn-ghost-sm">VIEW AS PYTHON ▸</button>
+          </div>
+        </div>
+
+        <!-- Real Python 3 Code Editor -->
+        <div id="pythonView" class="workbench-area hidden">
+          <div class="py-toolbar">
+            <span class="py-badge">PYTHON 3 SANDBOX · &lt;5ms</span>
+            <div class="py-actions">
+              <button id="btnResetPy" class="btn-ghost-sm">RESET</button>
+              <button id="btnRunPy" class="btn-primary-sm">▶ RUN EXPLOIT</button>
+            </div>
+          </div>
+          <textarea id="pythonEditor" class="python-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        </div>
+
+        <!-- Live Terminal Readout -->
+        <div class="terminal-box">
+          <div class="terminal-head">
+            <span>TERMINAL READOUT</span>
+            <span id="termOpCount" class="mono-dim">OPS: 0</span>
+          </div>
+          <pre id="terminalLog" class="terminal-log"></pre>
+        </div>
+      </aside>
+    </main>
+
+    <!-- BOTTOM TELEMETRY BAR (OSCILLOSCOPE + ZACHTRONICS PARETO HISTOGRAMS) -->
+    <footer class="bottom-bar" id="bottomBar">
+      <div class="panel bottom-osc">
+        <div class="panel-head compact">
+          <span class="panel-title">SIGNAL OSCILLOSCOPE // LIVE CARRIER &amp; LEAK TRACE</span>
+          <span class="mono-dim" id="oscMeta">FREQ: D-PHRYGIAN · NOISE HIGH</span>
+        </div>
+        <div class="osc-wrap">
+          <canvas id="oscCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="panel bottom-hist">
+        <div class="panel-head compact">
+          <span class="panel-title">SOLVER OPTIMIZATION HISTOGRAM // TELEMETRY</span>
+          <span class="hist-rank" id="histRank">AWAITING BREACH</span>
+        </div>
+        <div id="histogramGrid" class="hist-grid"></div>
+      </div>
+    </footer>
+
+    <!-- MOBILE POCKET BREAKER NAVIGATION BAR -->
+    <nav class="mobile-nav" id="mobileNav" aria-label="Mobile Deck Tabs">
+      <button class="mnav-btn active" data-mtab="probe">PROBE</button>
+      <button class="mnav-btn" data-mtab="patchbay">NODES</button>
+      <button class="mnav-btn" data-mtab="python">PYTHON</button>
+      <button class="mnav-btn" data-mtab="paper">PAPER</button>
+    </nav>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
