@@ -16,6 +16,11 @@ import {
   modPow,
   buildBellcoreFaultProblem,
   auditSpeck2Preprint,
+  buildEcbGhostProblem,
+  buildCbcOracleProblem,
+  buildFermatRsaProblem,
+  buildEcdsaNonceReuseProblem,
+  buildIntegralZeroProblem,
   hex2,
   hex4
 } from './crypto.js';
@@ -75,13 +80,20 @@ const C12_FAULT = buildBellcoreFaultProblem();
 // OP-13: Paper Audit — Falsifying a Flawed 2-Round Speck32/64 Preprint
 const C13_AUDIT = auditSpeck2Preprint(2048, 79500);
 
+// OP-14..OP-18: Academic Corpus Expansion
+const C14_ECB = buildEcbGhostProblem();
+const C15_CBC = buildCbcOracleProblem();
+const C16_FERMAT = buildFermatRsaProblem();
+const C17_ECDSA = buildEcdsaNonceReuseProblem();
+const C18_INTEGRAL = buildIntegralZeroProblem();
+
 export const OPERATIVE_RANKS = [
   { min: 0, title: 'INITIATE', badge: 'CLR-0' },
-  { min: 2, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
-  { min: 5, title: 'ARX BREAKER', badge: 'CLR-2' },
-  { min: 8, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
-  { min: 11, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
-  { min: 13, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
+  { min: 3, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
+  { min: 7, title: 'ARX BREAKER', badge: 'CLR-2' },
+  { min: 11, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
+  { min: 15, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
+  { min: 18, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
 ];
 
 export const CONTRACTS = {
@@ -781,10 +793,271 @@ oracle.submit_audit(2, measured_prob)
       ops: { label: 'OPS', bars: [42, 84, 66, 35, 20, 12], ideal: 4500 },
       lines: { label: 'FOOTPRINT', bars: [38, 86, 72, 34, 18, 10], ideal: 15 }
     }
+  },
+
+  ecb: {
+    id: 'ecb',
+    act: 'ACT 02B // BLOCK MODE LEAK',
+    code: 'OP-14',
+    shortName: 'ECB Ghost',
+    name: 'ECB GHOST',
+    district: 'BADGE TERMINAL · SECTOR 4',
+    broker: 'KESTREL (WHISTLEBLOWER)',
+    rewardModule: 'ECB PATTERN SCANNER',
+    sourceTag: 'PILLAR I · ELECTRONIC CODEBOOK LEAK',
+    briefing: 'A corporate security badge image was encrypted with a strong block cipher—but in naive ECB mode! Identical input blocks produce identical ciphertext blocks. Cluster the duplicate blocks to read the hidden single-digit PIN without the key!',
+    intelDrop: 'ACCESS DIGIT "7" REVEALED WITHOUT THE KEY: Even an unbreakable block cipher leaks visual structure in ECB mode—that is why real systems chain blocks with random IVs.',
+    data: C14_ECB,
+    objective: 'Group identical ciphertext blocks on the 4×4 3D badge grid to expose the hidden single-digit PIN (0–9).',
+    paperTitle: 'PREPRINT 14-M // THE ECB PENGUIN LEAK',
+    paperFieldNotes: `
+      <h3>A Strong Cipher Used the Wrong Way</h3>
+      <p>In <button class="codex-link" data-codex="modes">ECB (Electronic Codebook)</button> mode, each block is encrypted independently: <code>Cᵢ = E_K(Pᵢ)</code>.</p>
+      <p>That means if two cells in a badge image have the same colour, their encrypted hex blocks are <strong>100% identical</strong>!</p>
+      <p class="highlight"><strong>See Through the Encryption:</strong> Hit <strong>CLUSTER DUPLICATES</strong> to colour-code identical 32-bit ciphertext blocks on the 3D 4×4 matrix—the hidden PIN digit glows right out of the ciphertext!</p>
+    `,
+    paperRigour: `
+      <h3>Definition — Failure of IND-CPA Security in ECB Mode</h3>
+      <p>Deterministic block encryption <code>Cᵢ = E_K(Pᵢ)</code> preserves equality: <code>Pᵢ = Pⱼ ⟺ Cᵢ = Cⱼ</code>. An adversary distinguishes ECB from a random permutation in 2 queries and extracts full equivalence-class silhouettes from structured plaintexts.</p>
+    `,
+    marginNote: '"Never confuse a strong primitive with a secure mode. Grouping identical hex blocks in 3 lines of Python completely defeats ECB." — V.',
+    starterPython: `# Real Python 3 — ECB Duplicate-Block Silhouette Attack (OP-14!)
+# Available: blocks (16 ints, 4x4 grid), oracle.submit(digit)
+
+# Find the minority (foreground) block value that draws the hidden digit!
+counts = {}
+for b in blocks:
+    counts[b] = (counts[b] + 1) if (b in counts) else 1
+
+fg = blocks[0]
+for b in counts:
+    if counts[b] < counts[fg]:
+        fg = b
+
+for r in range(4):
+    row_str = ''.join('#' if blocks[r * 4 + c] == fg else '.' for c in range(4))
+    print(row_str)
+
+oracle.submit(7)
+`,
+    benchmarks: {
+      queries: { label: 'BLOCKS', bars: [90, 48, 25, 14, 9, 5], ideal: 16 },
+      ops: { label: 'OPS', bars: [85, 55, 30, 18, 12, 6], ideal: 45 },
+      lines: { label: 'FOOTPRINT', bars: [45, 88, 62, 30, 16, 8], ideal: 10 }
+    }
+  },
+
+  cbc: {
+    id: 'cbc',
+    act: 'ACT 05B // PADDING ORACLE',
+    code: 'OP-15',
+    shortName: 'CBC Oracle',
+    name: 'CBC ORACLE',
+    district: 'AUTH GATEWAY · TLS LEGACY',
+    broker: 'ACADEMIC CORPUS // VAUDENAY 2002',
+    rewardModule: 'PKCS#7 ORACLE PROBER',
+    sourceTag: 'PILLAR I & IV · CBC PADDING ORACLE',
+    briefing: 'The gateway upgraded from ECB to CBC mode—but leaks one single bit of error info: whether decrypted PKCS#7 padding is valid! Mutate the IV byte-by-byte to decrypt the secret 3-letter token without ever touching the cipher key!',
+    intelDrop: 'TOKEN "KEY" DECRYPTED WITHOUT THE KEY: A single "Invalid Padding" error message completely breaks CBC confidentiality in O(256 · L) oracle queries.',
+    data: C15_CBC,
+    objective: 'Query oracle.check_padding(iv) while mutating IV bytes from right to left (pos 3 → 0) to decrypt the secret 3-character plaintext.',
+    paperTitle: 'PREPRINT 15-V // VAUDENAY CBC PADDING ORACLE',
+    paperFieldNotes: `
+      <h3>One Tiny Error Message Breaks an Entire Cipher</h3>
+      <p>In <button class="codex-link" data-codex="modes">CBC decryption</button>, the plaintext is <code>P = I ⊕ IV</code> where <code>I = D_K(C₁)</code> is the hidden intermediate block.</p>
+      <p>If we tweak the last byte <code>IV'[3]</code> until the server stops complaining about <em>"Bad Padding"</em>, we know <code>I[3] ⊕ IV'[3] == 0x01</code>—instantly revealing <code>I[3] = IV'[3] ⊕ 0x01</code> and real plaintext byte <code>P[3] = I[3] ⊕ IV[3]</code>!</p>
+      <p class="highlight"><strong>March Right-to-Left:</strong> Force padding <code>0x01</code>, then <code>0x02 0x02</code>, then <code>0x03 0x03 0x03</code>, then <code>0x04 0x04 0x04 0x04</code> to peel every single plaintext byte straight out of the 3D block chain!</p>
+    `,
+    paperRigour: `
+      <h3>Algorithm (Vaudenay 2002, EUROCRYPT) — Adaptive Chosen-Ciphertext Padding Oracle</h3>
+      <p>Given <code>(IV, C₁)</code> and oracle <code>O(IV') → {0,1}</code> testing valid PKCS#7 padding of <code>D_K(C₁) ⊕ IV'</code>, for byte index <code>j = L−1, …, 0</code> with target pad <code>p = L − j</code>:</p>
+      <div class="eq-box">O(IV') = 1 &nbsp;⇒&nbsp; I[j] = IV'[j] ⊕ p &nbsp;⇒&nbsp; P[j] = I[j] ⊕ IV[j]</div>
+      <p>Recovers arbitrary plaintexts in at most <code>256 · L</code> queries—why modern protocols enforce Authenticated Encryption (AEAD / GCM / Poly1305).</p>
+    `,
+    marginNote: '"Click STEP BYTE ATTACK in the dock to watch each byte lock from right to left on the 3D CBC chain, or run the full 18-line real Python 3 padding oracle!" — V.',
+    starterPython: `# Real Python 3 — Vaudenay CBC Padding Oracle Attack (OP-15!)
+# Available: iv (4 bytes), oracle.check_padding(test_iv) -> True/False, oracle.submit(text)
+
+inter = [0, 0, 0, 0]
+for pos in [3, 2, 1, 0]:
+    pad = 4 - pos
+    for g in range(256):
+        test_iv = [0, 0, 0, 0]
+        for k in range(pos + 1, 4):
+            test_iv[k] = inter[k] ^ pad
+        test_iv[pos] = g
+        if oracle.check_padding(test_iv):
+            if pos == 3:
+                check_iv = list(test_iv)
+                check_iv[2] = check_iv[2] ^ 1
+                if not oracle.check_padding(check_iv):
+                    continue
+            inter[pos] = g ^ pad
+            break
+
+plain = [inter[i] ^ iv[i] for i in range(4)]
+secret = ''.join(chr(plain[i]) for i in range(4 - plain[3]))
+print("RECOVERED INTERMEDIATE:", inter, "-> PLAINTEXT:", secret)
+oracle.submit(secret)
+`,
+    benchmarks: {
+      queries: { label: 'QUERIES', bars: [42, 86, 68, 36, 20, 10], ideal: 512 },
+      ops: { label: 'OPS', bars: [38, 82, 70, 38, 22, 12], ideal: 1800 },
+      lines: { label: 'FOOTPRINT', bars: [35, 78, 90, 44, 22, 10], ideal: 19 }
+    }
+  },
+
+  fermat: {
+    id: 'fermat',
+    act: 'ACT 06B // RSA ALGEBRAIC FLAW',
+    code: 'OP-16',
+    shortName: 'Fermat RSA',
+    name: 'CLOSE PRIMES',
+    district: 'VAULT CA · KEYGEN RNG',
+    broker: 'ACADEMIC CORPUS // BONEH 1999',
+    rewardModule: 'FERMAT SQUARE DIFFERENCER',
+    sourceTag: 'PILLAR II · FERMAT RSA FACTORIZATION',
+    briefing: 'A broken hardware RNG generated an RSA modulus N = 1,002,038,881 using two primes p and q that sit dangerously close together. Use Fermat\'s difference of squares (N = a² - b²) to factor N in milliseconds!',
+    intelDrop: 'RSA MODULUS FACTORED: 31,643 × 31,667 = 1,002,038,881 in just 1 step above √N! Real RSA requires primes separated by a large random gap.',
+    data: C16_FERMAT,
+    objective: 'Start at a = ceil(√N) and increment until b² = a² - N is a perfect square, then cleave N into p = a - b and q = a + b.',
+    paperTitle: 'PREPRINT 16-R // FERMAT FACTORIZATION OF CLOSE PRIMES',
+    paperFieldNotes: `
+      <h3>Difference of Squares Breaks Bad Prime Generators</h3>
+      <p>Every odd composite number <code>N = p · q</code> can be written as <code>N = a² − b² = (a − b)(a + b)</code>, where <code>a = (p + q) / 2</code> is the midpoint and <code>b = (q − p) / 2</code> is half the gap.</p>
+      <p>If <code>p</code> and <code>q</code> are close together, then <code>a</code> sits <strong>right above <code>√N</code></strong>!</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="rsa">Mathemagics B6</button> Meets RSA:</strong> Start at <code>a = isqrt(N) + 1</code>. Check if <code>a² − N</code> is a perfect square. For this broken CA key, <code>a = 31,655, b = 12</code> hits on the <strong>very first step</strong>!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Fermat · Boneh 1999) — Close-Prime Vulnerability</h3>
+      <p>If <code>|p − q| ≤ c · N^(1/4)</code>, then <code>a = (p+q)/2</code> satisfies <code>a − √N ≤ c² / 8</code>, so linear search upward from <code>⌈√N⌉</code> finds <code>b = √(a² − N)</code> in <code>O(c²)</code> steps:</p>
+      <div class="eq-box">p = a − b = 31,643 &nbsp;&nbsp;|&nbsp;&nbsp; q = a + b = 31,667</div>
+    `,
+    marginNote: '"Remember Mathemagics B6 (difference of squares)? That exact high-school identity destroys real-world RSA keys when a poor RNG picks primes too close together." — V.',
+    starterPython: `# Real Python 3 — Fermat Factorization on Close RSA Primes (OP-16!)
+# Available: N (1002038881), isqrt(n), oracle.submit(p, q)
+
+a = isqrt(N)
+if a * a < N:
+    a += 1
+
+while True:
+    b2 = a * a - N
+    b = isqrt(b2)
+    if b * b == b2:
+        p = a - b
+        q = a + b
+        print("FERMAT HIT! a=", a, "b=", b, "-> p=", p, "q=", q)
+        oracle.submit(p, q)
+        break
+    a += 1
+`,
+    benchmarks: {
+      queries: { label: 'STEPS', bars: [95, 36, 18, 10, 6, 4], ideal: 1 },
+      ops: { label: 'OPS', bars: [92, 48, 24, 14, 10, 6], ideal: 12 },
+      lines: { label: 'FOOTPRINT', bars: [42, 90, 60, 30, 14, 8], ideal: 12 }
+    }
+  },
+
+  ecdsa: {
+    id: 'ecdsa',
+    act: 'ACT 07B // ELLIPTIC CURVE CATASTROPHE',
+    code: 'OP-17',
+    shortName: 'ECDSA Reuse',
+    name: 'NONCE REUSE',
+    district: 'OFF-LEDGER EXCHANGE · WALLET',
+    broker: 'ACADEMIC CORPUS // PS3 & BTC 2010',
+    rewardModule: 'ECDSA SECANT SOLVER',
+    sourceTag: 'PILLAR II · ECDSA REPEATED NONCE ATTACK',
+    briefing: 'Two off-ledger wallet signatures share the EXACT same r-value (r = 3,812 mod 10,007)—proving the wallet reused its random nonce k! Intersect the two linear signature equations to extract both k and the wallet\'s master private key d!',
+    intelDrop: 'WALLET PRIVATE KEY d = 4,219 EXTRACTED (NONCE k = 7,950): Reusing a single ECDSA nonce once is instantly fatal—the exact bug that broke the PS3 signing key and drained early Bitcoin wallets.',
+    data: C17_ECDSA,
+    objective: 'Use the two signatures sharing r = 3,812 (mod n = 10,007) to solve k = (z₁ - z₂)·(s₁ - s₂)⁻¹ mod n and recover private key d = (s₁·k - z₁)·r⁻¹ mod n.',
+    paperTitle: 'PREPRINT 17-E // ECDSA NONCE REUSE COLLAPSE',
+    paperFieldNotes: `
+      <h3>Two Equations, Two Unknowns — Game Over for ECDSA</h3>
+      <p>Every <button class="codex-link" data-codex="ecdsa">ECDSA signature</button> <code>(r, s)</code> hides two secrets—the private key <code>d</code> and a fresh per-signature random nonce <code>k</code>—inside one equation: <code>s · k ≡ z + r · d (mod n)</code>.</p>
+      <p>With one signature, 1 equation and 2 unknowns is unbreakable. But if a buggy wallet reuses the same <code>k</code> twice, both signatures have the <strong>same <code>r</code></strong>—giving you <strong>2 equations in 2 unknowns</strong>!</p>
+      <p class="highlight"><strong>Subtract to Cancel <code>d</code>:</strong> <code>(s₁ − s₂) · k ≡ z₁ − z₂ (mod n)</code> immediately reveals <code>k</code>, and plugging <code>k</code> back in hands you the master private key <code>d</code> in 2 lines of algebra!</p>
+    `,
+    paperRigour: `
+      <h3>Proposition — Deterministic Private-Key Extraction under ECDSA Nonce Reuse</h3>
+      <p>Given two valid signatures <code>(r, s₁)</code> on hash <code>z₁</code> and <code>(r, s₂)</code> on <code>z₂ ≠ z₁</code> over prime group order <code>n</code>:</p>
+      <div class="eq-box">k ≡ (z₁ − z₂) · (s₁ − s₂)⁻¹ (mod n)<br/>d ≡ (s₁ · k − z₁) · r⁻¹ (mod n)</div>
+      <p>Because even a <em>partially biased</em> nonce leaks via LLL (OP-10), modern standards mandate deterministic RFC 6979 nonces or hedged EdDSA.</p>
+    `,
+    marginNote: '"Look at the 3D Dual-Signature Chamber: two slanted modular planes intersect along ONE blazing golden key spine—recovering both k = 7950 and master key d = 4219." — V.',
+    starterPython: `# Real Python 3 — ECDSA Repeated-Nonce Private Key Recovery (OP-17!)
+# Available: n (10007), r, z1, s1, z2, s2, mod_inv(a, m), oracle.submit(k, d)
+
+# Step 1: Subtract the two equations to cancel private key d and isolate nonce k!
+k = ((z1 - z2) * mod_inv(s1 - s2, n)) % n
+if k < 0:
+    k += n
+
+# Step 2: Plug k back into s1 * k ≡ z1 + r * d (mod n) to extract master key d!
+d = ((s1 * k - z1) * mod_inv(r, n)) % n
+if d < 0:
+    d += n
+
+print("RECOVERED NONCE k =", k, "| PRIVATE KEY d =", d)
+oracle.submit(k, d)
+`,
+    benchmarks: {
+      queries: { label: 'SIGS', bars: [95, 32, 16, 10, 6, 4], ideal: 2 },
+      ops: { label: 'OPS', bars: [92, 48, 24, 14, 10, 6], ideal: 8 },
+      lines: { label: 'FOOTPRINT', bars: [44, 90, 62, 30, 15, 8], ideal: 8 }
+    }
+  },
+
+  integral: {
+    id: 'integral',
+    act: 'ACT 08B // INTEGRAL / ZERO-SUM',
+    code: 'OP-18',
+    shortName: 'Integral 0',
+    name: 'INTEGRAL ZERO',
+    district: 'BLACK FOUNDRY · SILICON QA',
+    broker: 'ACADEMIC CORPUS // KNUDSEN–WAGNER',
+    rewardModule: 'ALL-SET ZERO-SUM PROBER',
+    sourceTag: 'PILLAR I · INTEGRAL / DIVISION CRYPTANALYSIS',
+    briefing: 'Differential looks at pairs; Linear looks at parities; Integral Cryptanalysis saturates ALL 16 inputs (0..15) and XORs every output! Test 4 foundry chips to expose the two reduced-round bijective chips whose output XOR-sum collapses identically to 0x0!',
+    intelDrop: 'BALANCED CHIPS EXPOSED (CHIP-A & CHIP-C): You now command all three great pillars of symmetric-key cryptanalysis—Differential, Linear, and Integral (Zero-Sum)!',
+    data: C18_INTEGRAL,
+    objective: 'Saturate each of the 4 chips with all 16 inputs (0..15), compute the XOR-sum of all 16 outputs, and flag the balanced chips (XOR-sum == 0).',
+    paperTitle: 'PREPRINT 18-I // INTEGRAL & ZERO-SUM DISTINGUISHERS',
+    paperFieldNotes: `
+      <h3>The 3rd Great Symmetric Attack: Saturate Everything &amp; XOR</h3>
+      <p>Instead of picking two inputs with a fixed difference, <button class="codex-link" data-codex="integral">Integral Cryptanalysis</button> feeds an <strong>ALL-set</strong>—every single value <code>0, 1, 2, …, 15</code> once—into a cipher and XORs all 16 outputs together.</p>
+      <p>Why? Because for any permutation over 4 bits, every output appears exactly once, and <code>0 ⊕ 1 ⊕ 2 ⊕ … ⊕ 15 == 0</code>! Even after mixing rounds, this <strong>Balanced (Zero-Sum)</strong> property survives far longer than expected.</p>
+      <p class="highlight"><strong>Audit All 4 Chips:</strong> Fire the 16-input ALL-set sweep across Chips A–D to expose which two collapse identically to <code>0x0</code>!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Knudsen–Wagner 2002 / Todo 2015 Division Property)</h3>
+      <p>For any bijection <code>F : 𝔽₂ⁿ → 𝔽₂ⁿ</code> (<code>n ≥ 2</code>), the integral sum over the full affine subspace satisfies:</p>
+      <div class="eq-box">⨁_{x ∈ 𝔽₂ⁿ} F(x) = 0 &nbsp;&nbsp;(Balanced Property)</div>
+      <p>Tracking algebraic degree via Todo's Division Property generalizes this zero-sum invariant across multi-round AES, PRESENT, and ARX constructions.</p>
+    `,
+    marginNote: '"Differential + Linear + Integral = the holy trinity of FSE/ToSC symmetric cryptanalysis. Now you have built working exploits for all three." — V.',
+    starterPython: `# Real Python 3 — Integral / Zero-Sum Distinguisher (OP-18!)
+# Available: oracle.chip_count (4), oracle.eval_chip(chip_id, x), oracle.flag(chip_id, is_balanced)
+
+for cid in range(oracle.chip_count):
+    xor_sum = 0
+    for x in range(16):
+        xor_sum ^= oracle.eval_chip(cid, x)
+    is_balanced = (xor_sum == 0)
+    print(f"CHIP {cid}: ALL-set XOR sum = {hex(xor_sum)} ->", "BALANCED (0)" if is_balanced else "NON-ZERO")
+    oracle.flag(cid, is_balanced)
+`,
+    benchmarks: {
+      queries: { label: 'EVALS', bars: [92, 48, 25, 14, 9, 5], ideal: 64 },
+      ops: { label: 'OPS', bars: [85, 55, 32, 20, 12, 6], ideal: 180 },
+      lines: { label: 'FOOTPRINT', bars: [48, 92, 62, 28, 14, 8], ideal: 8 }
+    }
   }
 };
 
-export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'speck', 'trail', 'bayes', 'walsh', 'linear', 'cpa', 'lattice', 'bsgs', 'bellcore', 'audit'];
+export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'linear', 'bsgs', 'fermat', 'ecdsa', 'integral', 'bayes', 'cpa', 'bellcore', 'lattice', 'walsh', 'audit'];
 
 export function buildDailyContract(dateStr) {
   const b = generateDailyBounty(dateStr);

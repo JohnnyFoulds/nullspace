@@ -223,6 +223,10 @@ export class VaultScene3D {
     this.bsgsGroup = this.buildBsgsAssembly();
     this.bellcoreGroup = this.buildBellcoreAssembly();
     this.auditGroup = this.buildAuditAssembly();
+    this.ecbGroup = this.buildEcbAssembly();
+    this.cbcGroup = this.buildCbcAssembly();
+    this.ecdsaGroup = this.buildEcdsaAssembly();
+    this.integralGroup = this.buildIntegralAssembly();
 
     this.rootGroup.add(
       this.xorGroup,
@@ -237,7 +241,11 @@ export class VaultScene3D {
       this.latticeGroup,
       this.bsgsGroup,
       this.bellcoreGroup,
-      this.auditGroup
+      this.auditGroup,
+      this.ecbGroup,
+      this.cbcGroup,
+      this.ecdsaGroup,
+      this.integralGroup
     );
   }
 
@@ -1087,6 +1095,161 @@ export class VaultScene3D {
   }
 
   // ===========================================================================
+  // 14. OP-14: 4x4 3D Holographic ECB Block-Grid (Exposes Hidden '7' Silhouette!)
+  // ===========================================================================
+  buildEcbAssembly() {
+    const group = new THREE.Group();
+    this.ecbTiles = [];
+    const tileGeo = new THREE.BoxGeometry(0.76, 0.76, 0.24);
+    const tileEdges = new THREE.EdgesGeometry(tileGeo);
+
+    for (let i = 0; i < 16; i++) {
+      const r = Math.floor(i / 4);
+      const c = i % 4;
+      const x = (c - 1.5) * 0.86;
+      const y = (1.5 - r) * 0.84 - 0.08;
+
+      const mesh = new THREE.Mesh(
+        tileGeo,
+        new THREE.MeshStandardMaterial({ color: 0x0b1628, emissive: COL_CYAN, emissiveIntensity: 0.2, roughness: 0.2, metalness: 0.8 })
+      );
+      mesh.position.set(x, y, 0);
+      const wire = new THREE.LineSegments(tileEdges, new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.65 }));
+      mesh.add(wire);
+      mesh.userData = { wire, targetZ: 0 };
+      group.add(mesh);
+      this.ecbTiles.push(mesh);
+    }
+
+    this.ecbPlaque = createHologramPlaque('16 ECB BLOCKS · UNCLUSTERED', '#00F0FF', 2.35);
+    this.ecbPlaque.position.set(0, -2.02, 0);
+    group.add(this.ecbPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 15. OP-15: 3D Cascading CBC Padding Oracle Block-Chain
+  // ===========================================================================
+  buildCbcAssembly() {
+    const group = new THREE.Group();
+    this.cbcLanes = [];
+    const blkGeo = new THREE.BoxGeometry(0.68, 0.42, 0.42);
+    const blkEdges = new THREE.EdgesGeometry(blkGeo);
+
+    for (let pos = 0; pos < 4; pos++) {
+      const x = (pos - 1.5) * 1.15;
+      // Top: IV byte, Middle: Intermediate D_K(C1), Bottom: Recovered Plaintext
+      const ivBox = new THREE.Mesh(blkGeo, new THREE.MeshStandardMaterial({ color: 0x091626, emissive: COL_CYAN, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.8 }));
+      ivBox.position.set(x, 1.05, 0);
+      ivBox.add(new THREE.LineSegments(blkEdges, new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.85 })));
+
+      const interBox = new THREE.Mesh(blkGeo, new THREE.MeshStandardMaterial({ color: 0x101828, emissive: COL_AMBER, emissiveIntensity: 0.2, roughness: 0.2, metalness: 0.8 }));
+      interBox.position.set(x, 0, 0);
+      const interWire = new THREE.LineSegments(blkEdges, new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.65 }));
+      interBox.add(interWire);
+
+      const ptBox = new THREE.Mesh(blkGeo, new THREE.MeshStandardMaterial({ color: 0x081a18, emissive: COL_EMERALD, emissiveIntensity: 0.1, roughness: 0.2, metalness: 0.8 }));
+      ptBox.position.set(x, -1.05, 0);
+      const ptWire = new THREE.LineSegments(blkEdges, new THREE.LineBasicMaterial({ color: COL_EMERALD, transparent: true, opacity: 0.45 }));
+      ptBox.add(ptWire);
+
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0.82, 0), new THREE.Vector3(x, -0.82, 0)]),
+        new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending })
+      );
+
+      const lbl = createHologramPlaque(`BYTE ${pos}`, '#00F0FF', 0.72);
+      lbl.position.set(x, 1.52, 0);
+
+      group.add(ivBox, interBox, ptBox, line, lbl);
+      this.cbcLanes.push({ ivBox, interBox, interWire, ptBox, ptWire, line, lbl });
+    }
+
+    this.cbcPlaque = createHologramPlaque('PKCS#7 PADDING ORACLE READY', '#FFB020', 2.4);
+    this.cbcPlaque.position.set(0, -1.8, 0);
+    group.add(this.cbcPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 16. OP-17: 3D Dual-Signature Intersection Chamber (ECDSA Nonce Reuse!)
+  // ===========================================================================
+  buildEcdsaAssembly() {
+    const group = new THREE.Group();
+    const planeGeo = new THREE.PlaneGeometry(3.6, 2.4, 8, 6);
+
+    this.ecPlane1 = new THREE.Mesh(
+      planeGeo,
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.18, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    this.ecPlane1.add(new THREE.LineSegments(new THREE.WireframeGeometry(planeGeo), new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.65 })));
+    this.ecPlane1.rotation.y = 0.55;
+
+    this.ecPlane2 = new THREE.Mesh(
+      planeGeo,
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.18, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    this.ecPlane2.add(new THREE.LineSegments(new THREE.WireframeGeometry(planeGeo), new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.65 })));
+    this.ecPlane2.rotation.y = -0.55;
+
+    // Intersection spine beam where both signature planes collide!
+    this.ecSpine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 3.0, 12),
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+    );
+
+    this.ecKeyNode = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.42, 0),
+      new THREE.MeshPhysicalMaterial({ color: 0x0a1c28, emissive: COL_AMBER, emissiveIntensity: 0.75, roughness: 0.15, metalness: 0.8, flatShading: true })
+    );
+
+    this.ecPlaque = createHologramPlaque('REUSED r = 3812 · 2 EQ / 2 UNKNOWNS', '#FFB020', 2.5);
+    this.ecPlaque.position.set(0, 1.75, 0);
+
+    group.add(this.ecPlane1, this.ecPlane2, this.ecSpine, this.ecKeyNode, this.ecPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 17. OP-18: 3D Integral ALL-Set Zero-Sum Cancellation Chamber (4 Chips)
+  // ===========================================================================
+  buildIntegralAssembly() {
+    const group = new THREE.Group();
+    this.intChips = [];
+    const chipGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85);
+    const chipEdges = new THREE.EdgesGeometry(chipGeo);
+
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 1.38;
+      const mesh = new THREE.Mesh(
+        chipGeo,
+        new THREE.MeshStandardMaterial({ color: 0x0a1728, emissive: COL_CYAN, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0.8 })
+      );
+      mesh.position.set(x, 0, 0);
+      const wire = new THREE.LineSegments(chipEdges, new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.8 }));
+      mesh.add(wire);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.02, 8, 36),
+        new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = Math.PI / 2;
+      mesh.add(ring);
+
+      const lbl = createHologramPlaque(`CHIP ${String.fromCharCode(65 + i)}`, '#00F0FF', 1.15);
+      lbl.position.set(x, 1.08, 0);
+
+      group.add(mesh, lbl);
+      this.intChips.push({ mesh, wire, ring, lbl });
+    }
+
+    this.intPlaque = createHologramPlaque('16-INPUT ALL-SET INTEGRAL PROBE', '#00F0FF', 2.45);
+    this.intPlaque.position.set(0, -1.55, 0);
+    group.add(this.intPlaque);
+    return group;
+  }
+
+  // ===========================================================================
   // PUBLIC STATE UPDATES
   // ===========================================================================
   setMode(mode) {
@@ -1102,8 +1265,12 @@ export class VaultScene3D {
     this.cpaGroup.visible = mode === 'cpa';
     this.latticeGroup.visible = mode === 'lattice';
     this.bsgsGroup.visible = mode === 'bsgs';
-    this.bellcoreGroup.visible = mode === 'bellcore';
+    this.bellcoreGroup.visible = mode === 'bellcore' || mode === 'fermat';
     this.auditGroup.visible = mode === 'audit';
+    this.ecbGroup.visible = mode === 'ecb';
+    this.cbcGroup.visible = mode === 'cbc';
+    this.ecdsaGroup.visible = mode === 'ecdsa';
+    this.integralGroup.visible = mode === 'integral';
     this.breached = false;
     this.breachPulse = 0;
 
@@ -1113,8 +1280,12 @@ export class VaultScene3D {
       this.targetYaw = 0.1; this.targetPitch = 0.18; this.distance = 7.1;
     } else if (mode === 'trail') {
       this.targetYaw = 0.0; this.targetPitch = 0.34; this.distance = 7.6;
-    } else if (mode === 'stream' || mode === 'bellcore') {
-      this.targetYaw = 0.18; this.targetPitch = 0.22; this.distance = 7.4;
+    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral') {
+      this.targetYaw = 0.16; this.targetPitch = 0.2; this.distance = 7.5;
+    } else if (mode === 'ecb') {
+      this.targetYaw = 0.12; this.targetPitch = 0.14; this.distance = 6.9;
+    } else if (mode === 'ecdsa') {
+      this.targetYaw = 0.32; this.targetPitch = 0.25; this.distance = 6.8;
     } else if (mode === 'bayes') {
       this.targetYaw = 0.2; this.targetPitch = 0.22; this.distance = 7.5;
     } else if (mode === 'walsh' || mode === 'linear') {
@@ -1524,7 +1695,7 @@ export class VaultScene3D {
     }
   }
 
-  updateBellcoreVisuals(cleaved, p, q) {
+  updateBellcoreVisuals(cleaved, p, q, leftIdle = 'BRANCH mod p (INTACT)', rightIdle = 'BRANCH mod q (GLITCHED!)') {
     this.breached = cleaved;
     this.coreGlow.material.color.setHex(cleaved ? COL_EMERALD : COL_CRIMSON);
     this.bcCrystalP.userData.targetX = cleaved ? -1.65 : -0.32;
@@ -1536,11 +1707,90 @@ export class VaultScene3D {
     this.bcWireP.material.color.setHex(colP);
     this.bcCrystalQ.material.emissive.setHex(colQ);
     this.bcWireQ.material.color.setHex(colQ);
-    this.bcGlitchBolt.visible = !cleaved;
+    this.bcGlitchBolt.visible = !cleaved && leftIdle.includes('BRANCH');
     this.bcRingN.material.color.setHex(cleaved ? COL_EMERALD : COL_AMBER);
 
-    updateHologramPlaque(this.bcPlaqueP, cleaved ? `PRIME p = ${p} ✓` : 'BRANCH mod p (INTACT)', cleaved ? '#10B981' : '#00F0FF');
-    updateHologramPlaque(this.bcPlaqueQ, cleaved ? `PRIME q = ${q} ✓` : 'BRANCH mod q (GLITCHED!)', cleaved ? '#10B981' : '#F43F5E');
+    updateHologramPlaque(this.bcPlaqueP, cleaved ? `PRIME p = ${p} ✓` : leftIdle, cleaved ? '#10B981' : '#00F0FF');
+    updateHologramPlaque(this.bcPlaqueQ, cleaved ? `PRIME q = ${q} ✓` : rightIdle, cleaved ? '#10B981' : '#F43F5E');
+  }
+
+  updateEcbVisuals(grid, clustered, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : clustered ? COL_AMBER : COL_CYAN);
+    this.ecbTiles.forEach((tile, i) => {
+      const isFg = grid[i] === 1;
+      if (clustered || breached) {
+        const col = isFg ? (breached ? COL_EMERALD : COL_AMBER) : 0x0d3247;
+        tile.material.emissive.setHex(col);
+        tile.material.emissiveIntensity = isFg ? 1.2 : 0.15;
+        tile.userData.wire.material.color.setHex(col);
+        tile.userData.targetZ = isFg ? 0.55 : -0.2;
+      } else {
+        tile.material.emissive.setHex(COL_CYAN);
+        tile.material.emissiveIntensity = 0.18;
+        tile.userData.wire.material.color.setHex(COL_CYAN);
+        tile.userData.targetZ = 0;
+      }
+    });
+    updateHologramPlaque(
+      this.ecbPlaque,
+      breached ? 'ECB SILHOUETTE REVEALED: "7" ✓' : clustered ? 'DUPLICATE BLOCKS CLUSTERED!' : '16 ECB BLOCKS · UNCLUSTERED',
+      breached ? '#10B981' : clustered ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  updateCbcVisuals(crackedCount, plainChars, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : crackedCount > 0 ? COL_AMBER : COL_CYAN);
+    for (let pos = 0; pos < 4; pos++) {
+      const cracked = pos >= 4 - crackedCount;
+      const lane = this.cbcLanes[pos];
+      const col = cracked ? COL_EMERALD : COL_CYAN;
+      lane.interBox.material.emissive.setHex(cracked ? COL_EMERALD : COL_AMBER);
+      lane.interBox.material.emissiveIntensity = cracked ? 1.0 : 0.25;
+      lane.ptBox.material.emissive.setHex(cracked ? COL_EMERALD : 0x0a1c28);
+      lane.ptBox.material.emissiveIntensity = cracked ? 1.15 : 0.1;
+      lane.line.material.color.setHex(col);
+      updateHologramPlaque(lane.lbl, cracked ? plainChars[pos] : `BYTE ${pos}`, cracked ? '#10B981' : '#00F0FF');
+    }
+    updateHologramPlaque(
+      this.cbcPlaque,
+      breached ? 'PLAINTEXT "KEY" DECRYPTED ✓' : `ORACLE CRACKED ${crackedCount} / 4 BYTES`,
+      breached ? '#10B981' : '#FFB020'
+    );
+  }
+
+  updateEcdsaVisuals(solvedK, solvedD, breached) {
+    this.breached = breached;
+    const col = breached ? COL_EMERALD : solvedK ? COL_AMBER : COL_CYAN;
+    this.coreGlow.material.color.setHex(col);
+    this.ecSpine.material.color.setHex(breached ? COL_EMERALD : COL_AMBER);
+    this.ecKeyNode.material.emissive.setHex(breached ? COL_EMERALD : COL_AMBER);
+    updateHologramPlaque(
+      this.ecPlaque,
+      breached ? 'PRIVATE KEY d = 4219 EXTRACTED ✓' : solvedK ? 'NONCE k = 7950 FOUND · SOLVE d' : 'REUSED r = 3812 · INTERSECT PLANES',
+      breached ? '#10B981' : '#FFB020'
+    );
+  }
+
+  updateIntegralVisuals(swept, xorSums, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : swept ? COL_AMBER : COL_CYAN);
+    this.intChips.forEach((c, idx) => {
+      const sum = xorSums[idx];
+      const isZero = swept && sum === 0;
+      const col = isZero ? COL_EMERALD : swept ? COL_CRIMSON : COL_CYAN;
+      c.mesh.material.emissive.setHex(col);
+      c.mesh.material.emissiveIntensity = isZero ? 1.15 : 0.45;
+      c.wire.material.color.setHex(col);
+      c.ring.material.color.setHex(col);
+      updateHologramPlaque(c.lbl, swept ? `CHIP ${String.fromCharCode(65 + idx)}: 0x${sum.toString(16).toUpperCase()}` : `CHIP ${String.fromCharCode(65 + idx)}`, isZero ? '#10B981' : swept ? '#F43F5E' : '#00F0FF');
+    });
+    updateHologramPlaque(
+      this.intPlaque,
+      breached ? 'BALANCED CHIPS (A & C) EXPOSED ✓' : swept ? 'ALL-SET SWEEP COMPLETE · FLAG 0x0' : '16-INPUT ALL-SET INTEGRAL PROBE',
+      breached ? '#10B981' : swept ? '#FFB020' : '#00F0FF'
+    );
   }
 
   updateAuditVisuals(ranAudit, measured, trueProb, breached) {
@@ -1654,7 +1904,7 @@ export class VaultScene3D {
   render(audioEnergy = 0) {
     this.time += 0.016;
     if (!this.dragging) {
-      if (this.mode === 'trail') this.targetYaw = Math.sin(this.time * 0.28) * 0.34;
+      if (this.mode === 'trail' || this.mode === 'ecb' || this.mode === 'cbc' || this.mode === 'integral') this.targetYaw = Math.sin(this.time * 0.28) * 0.34;
       else if (this.mode === 'walsh') this.targetYaw += 0.003;
       else this.targetYaw += 0.0022;
     }
@@ -1858,7 +2108,7 @@ export class VaultScene3D {
       this.latCore.rotation.x = Math.sin(this.time * 0.6) * 0.3;
     } else if (this.mode === 'bsgs') {
       if (this.bsgsHitRing.visible) this.bsgsHitRing.rotation.z = this.time * 2.2;
-    } else if (this.mode === 'bellcore') {
+    } else if (this.mode === 'bellcore' || this.mode === 'fermat') {
       const txP = this.bcCrystalP.userData.targetX ?? -0.32;
       const txQ = this.bcCrystalQ.userData.targetX ?? 0.32;
       this.bcCrystalP.position.x += (txP - this.bcCrystalP.position.x) * 0.1;
@@ -1873,6 +2123,23 @@ export class VaultScene3D {
       this.auditRealBars.forEach(bar => {
         const th = bar.userData.targetH ?? 0.1;
         bar.scale.y += (th - bar.scale.y) * 0.12;
+      });
+    } else if (this.mode === 'ecb') {
+      this.ecbTiles.forEach(tile => {
+        const tz = tile.userData.targetZ ?? 0;
+        tile.position.z += (tz - tile.position.z) * 0.12;
+      });
+    } else if (this.mode === 'cbc') {
+      this.cbcLanes.forEach((lane, idx) => {
+        lane.interBox.rotation.y = Math.sin(this.time * 0.8 + idx) * 0.18;
+      });
+    } else if (this.mode === 'ecdsa') {
+      this.ecKeyNode.rotation.y = this.time * 1.1;
+      this.ecKeyNode.rotation.x = this.time * 0.55;
+    } else if (this.mode === 'integral') {
+      this.intChips.forEach((c, idx) => {
+        c.mesh.rotation.y = this.time * 0.5 + idx * 0.6;
+        c.ring.rotation.z = this.time * 1.2 * (idx % 2 === 0 ? 1 : -1);
       });
     }
 

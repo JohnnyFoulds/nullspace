@@ -1,6 +1,6 @@
 # NULLSPACE
 
-Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural Web Audio synthesis, dual Patchbay / Python 3 workbench, interactive Codex wiki with live visual playgrounds, and responsive Desktop RIG / Mobile POCKET layouts).
+Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural 4-bus Web Audio synthesis, dual Patchbay / Python 3 workbench, 4D Curriculum Taxonomy & 3-Star Mastery, 20-article interactive Codex wiki with live playgrounds, and responsive Desktop RIG / Cinema `[F]` / Mobile POCKET layouts).
 
 ## Quick Start
 
@@ -8,28 +8,35 @@ Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build st
 # Serve locally on http://127.0.0.1:8080
 make serve
 
-# Run automated math and Python 3 exploit verification for all 7 contracts + Daily Bounty
+# Run automated math, ontology, and Python 3 exploit verification (18 ops + Daily Bounty)
 make test
 ```
 
-## Campaign Operations
+## 4D Curriculum & 18 Verified Operations
 
-| Op | Contract | Real Math & Cryptanalysis | 3D Hologram |
-| :--- | :--- | :--- | :--- |
-| **OP-01** | **Ghost Broadcast** | Bits as switches, hex nibbles, single-byte XOR cancellation | Clickable 8-Bit Prism Vault |
-| **OP-02** | **Hex Drift** | Repeating-key XOR stream splitting (coset decomposition) | Unwinding 3D Twin-Helix Interleaver |
-| **OP-03** | **Clockwork Carry** | Modular addition (`mod 256`), carries & Lipmaa–Moriai MSB free differential | Modular Clock Torus & Carry Sparks |
-| **OP-04** | **Glass Round** | Real 1-round **Speck32/64** ARX key recovery (`O(1)`) | 4-Stage Hexagonal ARX Core + Shatter FX |
-| **OP-05** | **Noisy Trail** | Real 2-round **Speck32/64** differential key recovery & wrong-key landscape | 32-Tower 3D Likelihood Skyline |
-| **OP-06** | **Bayes Mirror** | Real 4-round **Speck32/64** half-transparent last-round Bayes LLR distinguisher | 16-Satellite Polarizing Signal Sphere |
-| **OP-07** | **Black Vault // 79500** | Exact 256-key **Fast Walsh–Hadamard Transform (FWHT)** XOR-convolution (`O(N log N)`) | 16×16 Instanced 3D Spectral Terrain |
-| **OP-08** | **Linear Echo** | **Matsui Linear Cryptanalysis** — 16×16 Linear Approximation Table (LAT) & key parity | 16×16 3D LAT Resonance Matrix |
-| **OP-09** | **Power Pulse** | **CHES Correlation Power Analysis (CPA)** — Hamming Weight & Pearson sonar | 3D Power-Trace Waterfall + 64-Key Sonar |
-| **OP-10** | **Sheared Lattice** | **Lagrange–Gauss / LLL Lattice Basis Reduction** (Fibonacci shear → 90° SVP) | 3D Sheared Holographic Crystal Lattice |
-| **OP-11** | **Orbit Collision** | **Shanks Baby-Step Giant-Step** Discrete Logarithm (`O(√p)` in `ℤ*_97`) | 3D Modular Orbital Interferometer |
-| **OP-12** | **Fault Line** | **Bellcore CRT-RSA Fault Attack** (`p = gcd(|s - s'|, N)` from 1 glitch) | 3D Twin-Branch CRT Fault Cleaver |
-| **OP-13** | **Paper Audit // Flaw** | **Empirical Falsification** of a flawed 2-round Speck32/64 proof (carry cascade) | 3D Theory-vs-Reality Discrepancy Chamber |
-| **DAILY** | **Zero-Day Bounty** | Date-seeded real Speck32/64 bounty + shareable Breach Receipt | Seeded Speck32/64 Core |
+See [`TAXONOMY.md`](TAXONOMY.md) for the complete 5-Pillar × 5-Tier (`T0`–`T4`) ontology, prerequisite graph, and 3-Star Mastery rubric (`★` Breached · `★★` Python 3 · `★★★` Pareto Optimal).
+
+| Tier | Op | Contract | Pillar | Real Math & Cryptanalysis | 3D Hologram |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **T0** | **OP-01** | **Ghost Broadcast** | Foundations | Bits as switches, hex nibbles, single-byte XOR cancellation | Clickable 8-Bit Prism Vault |
+| **T0** | **OP-02** | **Hex Drift** | Foundations | Repeating-key XOR stream splitting (coset decomposition) | Unwinding 3D Twin-Helix Interleaver |
+| **T1** | **OP-03** | **Clockwork Carry** | Foundations | Modular addition (`mod 256`), carries & Lipmaa–Moriai MSB free differential | Modular Clock Torus & Carry Sparks |
+| **T1** | **OP-14** | **ECB Ghost** | Symmetric | Deterministic ECB block duplicate leakage exposing hidden silhouette | 4×4 3D Holographic Block Grid |
+| **T1** | **OP-04** | **Glass Round** | Symmetric | Real 1-round **Speck32/64** ARX key recovery (`O(1)`) | 4-Stage Hexagonal ARX Core + Shatter FX |
+| **T2** | **OP-15** | **CBC Oracle** | Symmetric | **Vaudenay (2002) CBC PKCS#7 Padding Oracle** on 4-round Speck32/64 | 3D Cascading CBC Block Chain |
+| **T2** | **OP-05** | **Noisy Trail** | Symmetric | Real 2-round **Speck32/64** differential key recovery & wrong-key landscape | 32-Tower 3D Likelihood Skyline |
+| **T2** | **OP-08** | **Linear Echo** | Symmetric | **Matsui Linear Cryptanalysis** — 16×16 Linear Approximation Table (LAT) | 16×16 3D LAT Resonance Matrix |
+| **T2** | **OP-11** | **Orbit Collision** | Public-Key | **Shanks Baby-Step Giant-Step** Discrete Logarithm (`O(√p)` in `ℤ*_97`) | 3D Modular Orbital Interferometer |
+| **T2** | **OP-16** | **Close Primes** | Public-Key | **Fermat Factorization** (`N = a² - b²`) on close RSA primes | 3D Twin-Branch Prime Cleaver |
+| **T2** | **OP-17** | **Nonce Reuse** | Public-Key | **ECDSA Repeated-Nonce Attack** recovering nonce `k` and master key `d` | 3D Dual-Signature Intersection Chamber |
+| **T3** | **OP-18** | **Integral Zero** | Symmetric | **Knudsen–Wagner / Todo Integral (Zero-Sum)** 16-input ALL-set distinguisher | 4-Chip 3D Cancellation Chamber |
+| **T3** | **OP-06** | **Bayes Mirror** | Symmetric | Real 4-round **Speck32/64** half-transparent last-round Bayes LLR distinguisher | 16-Satellite Polarizing Signal Sphere |
+| **T3** | **OP-09** | **Power Pulse** | HW / Lab | **CHES Correlation Power Analysis (CPA)** — Hamming Weight & Pearson sonar | 3D Power-Trace Waterfall + 64-Key Sonar |
+| **T3** | **OP-12** | **Fault Line** | HW / Lab | **Bellcore CRT-RSA Fault Attack** (`p = gcd(|s - s'|, N)`) from 1 glitch | 3D Twin-Branch CRT Fault Cleaver |
+| **T3** | **OP-10** | **Sheared Lattice** | Lattice / PQC | **Lagrange–Gauss / LLL Lattice Basis Reduction** (Fibonacci shear → 90° SVP) | 3D Sheared Holographic Crystal Lattice |
+| **T4** | **OP-07** | **Black Vault // 79500** | Symmetric | Exact 256-key **Fast Walsh–Hadamard Transform (FWHT)** XOR-convolution | 16×16 Instanced 3D Spectral Terrain |
+| **T4** | **OP-13** | **Paper Audit // Flaw** | HW / Lab | **Empirical Falsification** of a flawed 2-round Speck32/64 proof | 3D Theory-vs-Reality Discrepancy Chamber |
+| **—** | **DAILY** | **Zero-Day Bounty** | Symmetric | Date-seeded real Speck32/64 bounty + shareable Breach Receipt | Seeded Speck32/64 Core |
 
 See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritized roadmap.
 
@@ -38,20 +45,23 @@ See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritiz
 ```text
 ├── Makefile                    # Local static server and test runner
 ├── vercel.json                 # Static web/ deployment configuration
+├── TAXONOMY.md                 # 4D Cryptanalysis Curriculum & Mastery Taxonomy
+├── BACKLOG.md                  # Living implementation backlog and roadmap
 ├── tools/
-│   └── verify_contracts.mjs    # Automated math & Python exploit verification
+│   └── verify_contracts.mjs    # Automated math, ontology & Python 3 verification
 └── web/
     ├── index.html              # Cyberdeck shell with native Three.js importmap
     ├── css/nullspace.css       # Desktop RIG, Cinema [F] & Mobile POCKET responsive UI
     ├── vendor/                 # Vendored Three.js ESM core modules
     └── js/
-        ├── main.js             # Cyberdeck UI, raycasting & contract orchestration
-        ├── scene3d.js          # 7 procedural 3D cryptographic vault visualizers
-        ├── contracts.js        # 7 campaign dossiers + Daily Zero-Day Bounty
-        ├── crypto.js           # Bitwise, carry, Speck32/64, Bayes LLR & FWHT kernels
-        ├── pythonRunner.js     # Fast sandboxed Python 3 exploit runner
-        ├── codex.js            # 10-article Codex wiki, live sandboxes & SVG Constellation
-        ├── opsModal.js         # New Meridian Operations Map, Ranks & Rig Upgrades
-        ├── audio.js            # Procedural 4-bus Web Audio synth engine
+        ├── main.js             # Cyberdeck UI, raycasting, 3-star mastery & orchestration
+        ├── ontology.js         # 5-Pillar × 5-Tier taxonomy, prereq graph & mastery engine
+        ├── scene3d.js          # 17 procedural 3D cryptographic vault visualizers
+        ├── contracts.js        # 18 campaign dossiers + Daily Zero-Day Bounty
+        ├── crypto.js           # Speck32/64, ECB/CBC, LAT, FWHT, BSGS, RSA, ECDSA, CPA, LLL
+        ├── pythonRunner.js     # Fast sandboxed Python 3 exploit runner (< 5 ms)
+        ├── codex.js            # 20-article Codex wiki, live sandboxes & SVG Constellation
+        ├── opsModal.js         # Taxonomy-filtered Ops Hub, Recommended Op & Save Codes
+        ├── audio.js            # Procedural 4-bus Web Audio synth engine + mixer
         └── oscilloscope.js     # Live carrier & leak trace canvas
 ```

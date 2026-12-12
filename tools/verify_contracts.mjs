@@ -1,6 +1,7 @@
-// Automated mathematical & Python-exploit verification for ALL 7 contracts + Daily Bounty
+// Automated mathematical & Python-exploit verification for ALL 18 contracts + Daily Bounty + Ontology
 import assert from 'node:assert/strict';
-import { CONTRACTS, buildDailyContract } from '../web/js/contracts.js';
+import { CONTRACTS, CONTRACT_ORDER, buildDailyContract } from '../web/js/contracts.js';
+import { OP_TAXONOMY, PILLARS, TIERS, getOpStars } from '../web/js/ontology.js';
 import {
   speck32Round,
   speck32InvRound,
@@ -184,7 +185,88 @@ assert.equal(auditSub.claimId, 2);
 assert.ok(auditSub.prob > 0.42 && auditSub.prob < 0.6);
 console.log('✓ OP-13 Paper Audit (Falsification):', r13.logs.join(' | '));
 
-// 14. Daily Zero-Day Bounty
+// 14. OP-14 ECB Ghost (ECB Block Duplicate Leakage)
+const c14 = CONTRACTS.ecb.data;
+let ecbSub = null;
+const r14 = runPythonExploit(CONTRACTS.ecb.starterPython, {
+  blocks: [...c14.blocks],
+  oracle: { submit: d => { ecbSub = d; } }
+});
+assert.equal(r14.ok, true, `OP-14 failed: ${r14.error}`);
+assert.equal(ecbSub, c14.secretDigit);
+assert.equal(new Set(c14.blocks).size, 2);
+console.log('✓ OP-14 ECB Ghost:', r14.logs.join(' / '));
+
+// 15. OP-15 CBC Oracle (Vaudenay 2002 PKCS#7 Padding Oracle on 4R Speck32/64)
+const c15 = CONTRACTS.cbc.data;
+let cbcSub = null;
+let cbcQueries = 0;
+const r15 = runPythonExploit(CONTRACTS.cbc.starterPython, {
+  iv: [...c15.iv],
+  oracle: {
+    check_padding: testIv => { cbcQueries++; return c15.checkPadding(testIv); },
+    submit: text => { cbcSub = text; }
+  }
+});
+assert.equal(r15.ok, true, `OP-15 failed: ${r15.error}`);
+assert.equal(cbcSub, 'KEY');
+assert.ok(cbcQueries > 0 && cbcQueries <= 1028);
+console.log(`✓ OP-15 CBC Oracle (${cbcQueries} oracle queries):`, r15.logs.join(' | '));
+
+// 16. OP-16 Close Primes (Fermat Factorization on Close RSA Primes)
+const c16 = CONTRACTS.fermat.data;
+let fermSub = null;
+const r16 = runPythonExploit(CONTRACTS.fermat.starterPython, {
+  N: c16.N,
+  oracle: { submit: (p, q) => { fermSub = [p, q]; } }
+});
+assert.equal(r16.ok, true, `OP-16 failed: ${r16.error}`);
+assert.equal(fermSub[0] * fermSub[1], c16.N);
+assert.ok(fermSub[0] > 1 && fermSub[1] > 1);
+console.log('✓ OP-16 Close Primes (Fermat RSA):', r16.logs.join(' | '));
+
+// 17. OP-17 Nonce Reuse (ECDSA Repeated Nonce Private Key Recovery)
+const c17 = CONTRACTS.ecdsa.data;
+let ecdsaSub = null;
+const r17 = runPythonExploit(CONTRACTS.ecdsa.starterPython, {
+  n: c17.n, r: c17.r, z1: c17.z1, s1: c17.s1, z2: c17.z2, s2: c17.s2,
+  oracle: { submit: (k, d) => { ecdsaSub = { k, d }; } }
+});
+assert.equal(r17.ok, true, `OP-17 failed: ${r17.error}`);
+assert.equal(ecdsaSub.k, c17.reusedK);
+assert.equal(ecdsaSub.d, c17.privKeyD);
+console.log('✓ OP-17 Nonce Reuse (ECDSA):', r17.logs.join(' | '));
+
+// 18. OP-18 Integral Zero (Knudsen-Wagner / Todo ALL-Set Zero-Sum Distinguisher)
+const c18 = CONTRACTS.integral.data;
+const intFlags = new Array(c18.chips.length).fill(null);
+const r18 = runPythonExploit(CONTRACTS.integral.starterPython, {
+  oracle: {
+    chip_count: c18.chips.length,
+    eval_chip: (cid, x) => c18.chips[cid].fn(x & 0xf),
+    flag: (cid, isBal) => { intFlags[cid] = Boolean(isBal); }
+  }
+});
+assert.equal(r18.ok, true, `OP-18 failed: ${r18.error}`);
+c18.chips.forEach((ch, idx) => {
+  assert.equal(intFlags[idx], ch.balanced, `Chip ${idx} misclassified`);
+});
+console.log('✓ OP-18 Integral Zero (Zero-Sum): 4/4 chips audited accurately');
+
+// 19. Ontology & Curriculum Integrity Check
+assert.equal(CONTRACT_ORDER.length, 18);
+for (const id of CONTRACT_ORDER) {
+  assert.ok(CONTRACTS[id], `Missing contract ${id}`);
+  const meta = OP_TAXONOMY[id];
+  assert.ok(meta, `Missing OP_TAXONOMY for ${id}`);
+  assert.ok(PILLARS[meta.pillar], `Invalid pillar ${meta.pillar} for ${id}`);
+  assert.ok(TIERS[meta.tier], `Invalid tier ${meta.tier} for ${id}`);
+  for (const req of meta.requires) assert.ok(CONTRACTS[req], `Missing prereq ${req} for ${id}`);
+}
+assert.equal(getOpStars('xor', { xor: true }, { xor: { breached: true, coded: true, pareto: true } }), 3);
+console.log('✓ Ontology & 4D Taxonomy Integrity: 18/18 ops verified across 5 Pillars & 5 Tiers');
+
+// 20. Daily Zero-Day Bounty
 const daily = buildDailyContract('2026-12-12');
 let dailySubmitted = null;
 const rd = runPythonExploit(daily.starterPython, {
@@ -198,4 +280,4 @@ assert.equal(rd.ok, true, `Daily failed: ${rd.error}`);
 assert.equal(dailySubmitted, daily.data.secretKey);
 console.log('✓ DAILY Zero-Day Bounty (2026-12-12):', rd.logs.join(' | '));
 
-console.log('\nALL 13 CAMPAIGN CONTRACTS + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
+console.log('\nALL 18 CAMPAIGN CONTRACTS + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');

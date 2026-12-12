@@ -274,10 +274,75 @@ export const CODEX_ARTICLES = {
     `,
     links: ['carries', 'bayes', 'walsh', 'multiround'],
     sandbox: 'audit'
+  },
+
+  modes: {
+    id: 'modes',
+    tier: 'CORE',
+    title: 'Block Modes: ECB vs. CBC Oracles',
+    source: 'PILLAR I · VAUDENAY (2002) · CRYPTOGRAPHY ENGINEERING',
+    summary: 'How a strong block cipher still breaks if blocks repeat (ECB) or padding errors leak (CBC).',
+    intuition: `
+      <p>A block cipher encrypts one fixed chunk at a time. Repeat it blindly (<strong>ECB</strong>) and identical chunks leak silhouettes. Chain chunks with XOR (<strong>CBC</strong>) and any padding error message lets an attacker mutate the IV to decrypt byte-by-byte!</p>
+      <p><strong>Modern Fix:</strong> Always use Authenticated Encryption (AEAD like AES-GCM or ChaCha20-Poly1305) so tampered ciphertexts are rejected before decryption.</p>
+    `,
+    rigour: `
+      <p>ECB fails IND-CPA due to determinism; unauthenticated CBC fails IND-CCA2 via Vaudenay's PKCS#7 padding oracle in <code>O(256 · L)</code> queries. AEAD adds a MAC/tag verifying ciphertext integrity prior to unpadding.</p>
+    `,
+    links: ['xor', 'speck'],
+    sandbox: 'xor'
+  },
+
+  rsa: {
+    id: 'rsa',
+    tier: 'OPERATIVE',
+    title: 'RSA & Fermat Factorization',
+    source: 'PILLAR II · BONEH (1999) · 20 YEARS OF RSA ATTACKS',
+    summary: 'When two RSA primes p and q sit too close together, N = a² − b² factors instantly.',
+    intuition: `
+      <p>RSA multiplies two huge primes <code>N = p · q</code>. If a weak random generator chooses <code>p</code> and <code>q</code> close together, their average <code>a = (p+q)/2</code> sits right above <code>√N</code>, and <code>a² − N = b²</code> immediately hands you both primes!</p>
+    `,
+    rigour: `
+      <p>For <code>|p − q| = O(N^(1/4))</code>, Fermat's identity <code>N = ((p+q)/2)² − ((q−p)/2)²</code> factors <code>N</code> in polynomial time by scanning upward from <code>⌈√N⌉</code>.</p>
+    `,
+    links: ['mod', 'bellcore', 'bsgs'],
+    sandbox: 'bellcore'
+  },
+
+  ecdsa: {
+    id: 'ecdsa',
+    tier: 'OPERATIVE',
+    title: 'ECDSA Nonce Reuse Collapse',
+    source: 'PILLAR II · ELLIPTIC CURVE SIGNATURES',
+    summary: 'Reusing one random nonce k across two ECDSA signatures exposes the entire private key in 2 lines.',
+    intuition: `
+      <p>Each ECDSA signature uses a secret random nonce <code>k</code> to compute <code>r</code> and <code>s = k⁻¹(z + r·d) mod n</code>. If two signatures share identical <code>r</code>, subtracting them cancels <code>d</code>, revealing <code>k</code>—and plugging <code>k</code> back in hands over the master private key <code>d</code>!</p>
+    `,
+    rigour: `
+      <p>From <code>s₁k ≡ z₁ + rd</code> and <code>s₂k ≡ z₂ + rd (mod n)</code>, we obtain <code>k ≡ (z₁ − z₂)(s₁ − s₂)⁻¹</code> and <code>d ≡ (s₁k − z₁)r⁻¹ (mod n)</code> deterministically.</p>
+    `,
+    links: ['bsgs', 'lattice', 'mod'],
+    sandbox: 'bsgs'
+  },
+
+  integral: {
+    id: 'integral',
+    tier: 'OPERATIVE',
+    title: 'Integral / Zero-Sum Cryptanalysis',
+    source: 'PILLAR I · KNUDSEN–WAGNER (2002) · TODO (2015)',
+    summary: 'Saturate every possible input (ALL-set) and XOR all outputs — bijections cancel identically to 0.',
+    intuition: `
+      <p>Instead of tracking pairs (Differential) or bit-parities (Linear), feed ALL 16 possible 4-bit inputs into a cipher and XOR all 16 outputs together. Because every value appears once in a permutation, the sum cancels to <code>0x0</code>!</p>
+    `,
+    rigour: `
+      <p>For any bijection <code>F : 𝔽₂ⁿ → 𝔽₂ⁿ</code> (<code>n ≥ 2</code>), <code>⨁ F(x) = 0</code>. Todo's Division Property generalizes this balanced invariant to track algebraic degree across multiple rounds.</p>
+    `,
+    links: ['xor', 'linear', 'speck'],
+    sandbox: 'linear'
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'rotate', 'speck', 'linear', 'bayes', 'cpa', 'walsh', 'lattice', 'bsgs', 'bellcore', 'audit', 'multiround'];
+export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'cpa', 'bsgs', 'rsa', 'ecdsa', 'bellcore', 'lattice', 'walsh', 'audit', 'multiround'];
 
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
@@ -413,6 +478,10 @@ export class CodexController {
     if (id === 'bsgs') return Boolean(s.bsgs);
     if (id === 'bellcore') return Boolean(s.bellcore);
     if (id === 'audit') return Boolean(s.audit);
+    if (id === 'modes') return Boolean(s.ecb || s.cbc);
+    if (id === 'rsa') return Boolean(s.fermat);
+    if (id === 'ecdsa') return Boolean(s.ecdsa);
+    if (id === 'integral') return Boolean(s.integral);
     if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
     return false;
   }
@@ -1010,48 +1079,56 @@ export class CodexController {
 
   renderConstellationGraph(pane) {
     const pos = {
-      bits: [54, 155],
-      xor: [148, 82],
-      mod: [148, 228],
-      stream: [252, 38],
-      rotate: [252, 118],
-      carries: [252, 198],
-      bsgs: [252, 276],
-      speck: [365, 138],
-      bellcore: [365, 250],
-      linear: [480, 44],
-      bayes: [480, 128],
-      cpa: [480, 212],
-      lattice: [480, 282],
-      walsh: [600, 92],
-      audit: [600, 196],
-      multiround: [705, 145]
+      bits: [48, 155],
+      xor: [132, 82],
+      mod: [132, 228],
+      stream: [222, 34],
+      modes: [222, 98],
+      rotate: [222, 162],
+      carries: [222, 224],
+      bsgs: [222, 282],
+      speck: [332, 128],
+      rsa: [332, 214],
+      ecdsa: [332, 282],
+      linear: [446, 40],
+      integral: [446, 104],
+      bayes: [446, 168],
+      bellcore: [446, 232],
+      lattice: [446, 288],
+      cpa: [565, 225],
+      walsh: [565, 84],
+      audit: [565, 155],
+      multiround: [690, 145]
     };
     const shortLabels = {
       bits: 'Bits & Hex',
       xor: 'XOR Mask',
       mod: 'Mod Clock',
       stream: 'Stream Split',
+      modes: 'ECB / CBC',
       rotate: 'Rotations',
       carries: 'Carries/MSB',
       speck: 'Speck32/64',
       linear: 'Matsui LAT',
+      integral: 'Integral 0',
       bayes: 'Bayes LLR',
       cpa: 'CHES CPA',
       walsh: 'Walsh FWHT',
       lattice: 'Lattice LLL',
       bsgs: 'BSGS DLog',
+      rsa: 'Fermat RSA',
+      ecdsa: 'ECDSA Reuse',
       bellcore: 'CRT Fault',
       audit: 'Paper Audit',
       multiround: '14R Frontier'
     };
     const edges = [
-      ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'rotate'],
-      ['mod', 'carries'], ['mod', 'bsgs'], ['bsgs', 'bellcore'], ['bsgs', 'lattice'],
-      ['rotate', 'speck'], ['carries', 'speck'], ['xor', 'speck'], ['speck', 'linear'],
-      ['speck', 'bayes'], ['bayes', 'cpa'], ['cpa', 'bellcore'], ['linear', 'walsh'],
-      ['bayes', 'walsh'], ['carries', 'audit'], ['bayes', 'audit'], ['walsh', 'multiround'],
-      ['audit', 'multiround'], ['lattice', 'multiround']
+      ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'modes'], ['xor', 'rotate'],
+      ['mod', 'carries'], ['mod', 'bsgs'], ['mod', 'rsa'], ['bsgs', 'ecdsa'], ['rsa', 'bellcore'],
+      ['ecdsa', 'lattice'], ['rotate', 'speck'], ['carries', 'speck'], ['modes', 'speck'],
+      ['speck', 'linear'], ['speck', 'integral'], ['speck', 'bayes'], ['linear', 'walsh'],
+      ['integral', 'walsh'], ['bayes', 'walsh'], ['bayes', 'cpa'], ['cpa', 'bellcore'],
+      ['bayes', 'audit'], ['walsh', 'multiround'], ['audit', 'multiround'], ['lattice', 'multiround']
     ];
 
     const linesSvg = edges.map(([a, b]) => {
@@ -1083,7 +1160,7 @@ export class CodexController {
       <h2 class="cx-art-title">From Light Switches to 14-Round Walsh Cryptanalysis</h2>
       <p class="cx-art-summary">Mastered concepts ignite emerald as you breach campaign contracts. Amber nodes mark frontier research.</p>
       <div class="cx-sandbox-card" style="padding:10px;overflow-x:auto;">
-        <svg viewBox="0 0 775 305" width="100%" style="min-width:540px;display:block;">
+        <svg viewBox="0 0 775 340" width="100%" style="min-width:540px;display:block;">
           ${linesSvg}
           ${nodesSvg}
         </svg>

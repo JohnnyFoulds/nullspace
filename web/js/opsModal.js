@@ -1,6 +1,7 @@
-// NULLSPACE // New Meridian Operations Map, Story Dossiers, Rig Upgrades & Daily Bounty Board
+// NULLSPACE // Taxonomy-Driven Curriculum & Operations Hub (Pillars, Tiers, Prereqs, 3-Star Mastery, Save Codes)
 
 import { CONTRACTS, CONTRACT_ORDER, OPERATIVE_RANKS } from './contracts.js';
+import { PILLARS, TIERS, OP_TAXONOMY, getOpStars, renderStarsText, getRecommendedNextOp } from './ontology.js';
 
 export function getOperativeRank(solvedCount) {
   let rank = OPERATIVE_RANKS[0];
@@ -15,6 +16,8 @@ export class OpsMapModal {
     this.audio = audio;
     this.onSelectContract = onSelectContract;
     this.onImportSave = onImportSave;
+    this.pillarFilter = 'ALL';
+    this.tierFilter = 'ALL';
     this.mount();
   }
 
@@ -23,11 +26,11 @@ export class OpsMapModal {
     overlay.id = 'opsOverlay';
     overlay.className = 'codex-overlay hidden';
     overlay.innerHTML = `
-      <div class="codex-modal ops-modal" role="dialog" aria-modal="true" aria-label="New Meridian Operations Map">
+      <div class="codex-modal ops-modal" role="dialog" aria-modal="true" aria-label="New Meridian Operations Hub">
         <header class="codex-head">
           <div class="codex-head-left">
-            <span class="codex-badge">NEW MERIDIAN // 2049</span>
-            <span class="codex-subtitle" id="opsRankHeader">OPERATIONS BOARD &amp; RIG TELEMETRY</span>
+            <span class="codex-badge">CURRICULUM // OPS HUB</span>
+            <span class="codex-subtitle" id="opsRankHeader">5 ACADEMIC PILLARS · 18 REAL-MATH OPERATIONS</span>
           </div>
           <div class="codex-head-right">
             <button id="opsClose" class="btn-ghost-sm">ESC ✕</button>
@@ -49,6 +52,8 @@ export class OpsMapModal {
   }
 
   open(state, dailyContract) {
+    this.lastState = state;
+    this.lastDaily = dailyContract;
     this.render(state, dailyContract);
     this.overlay.classList.remove('hidden');
     this.audio?.playClick(540, 0.08);
@@ -62,39 +67,74 @@ export class OpsMapModal {
   render(state, dailyContract) {
     const solvedCount = CONTRACT_ORDER.filter(id => state.solved[id]).length;
     const total = CONTRACT_ORDER.length;
+    const totalStars = CONTRACT_ORDER.reduce((acc, id) => acc + getOpStars(id, state.solved, state.mastery), 0);
+    const maxStars = total * 3;
     const rank = getOperativeRank(solvedCount);
+    const recId = getRecommendedNextOp(CONTRACT_ORDER, state.solved);
+    const recOp = CONTRACTS[recId];
+
     this.overlay.querySelector('#opsRankHeader').textContent =
-      `CLEARANCE: ${rank.badge} ${rank.title} · ${solvedCount}/${total} VAULTS BREACHED`;
+      `${rank.badge} ${rank.title} · ${solvedCount}/${total} BREACHED · ★ ${totalStars}/${maxStars}`;
 
-    const modulesHtml = CONTRACT_ORDER.map(id => {
-      const c = CONTRACTS[id];
-      const unlocked = Boolean(state.solved[id]);
-      return `<span class="rig-chip ${unlocked ? 'unlocked' : ''}">${unlocked ? '◆' : '◇'} ${c.rewardModule}</span>`;
-    }).join('');
+    // Pillar Filter Bar
+    const pillarBtns = [
+      `<button class="filter-pill ${this.pillarFilter === 'ALL' ? 'active' : ''}" data-pf="ALL">ALL (${total})</button>`,
+      ...Object.values(PILLARS).map(p => {
+        const count = CONTRACT_ORDER.filter(id => OP_TAXONOMY[id]?.pillar === p.id).length;
+        const done = CONTRACT_ORDER.filter(id => OP_TAXONOMY[id]?.pillar === p.id && state.solved[id]).length;
+        return `<button class="filter-pill ${this.pillarFilter === p.id ? 'active' : ''}" data-pf="${p.id}" style="--pill-col:${p.color}">
+          ${p.short} ${done}/${count}
+        </button>`;
+      })
+    ].join('');
 
-    const cardsHtml = CONTRACT_ORDER.map(id => {
+    // Tier Filter Bar
+    const tierBtns = [
+      `<button class="filter-pill ${this.tierFilter === 'ALL' ? 'active' : ''}" data-tf="ALL">ALL TIERS</button>`,
+      ...Object.values(TIERS).map(t => `<button class="filter-pill ${this.tierFilter === String(t.id) ? 'active' : ''}" data-tf="${t.id}">${t.code} ${t.label}</button>`)
+    ].join('');
+
+    // Filter Operations
+    const filtered = CONTRACT_ORDER.filter(id => {
+      const meta = OP_TAXONOMY[id] || { pillar: 'SYMMETRIC', tier: 2 };
+      if (this.pillarFilter !== 'ALL' && meta.pillar !== this.pillarFilter) return false;
+      if (this.tierFilter !== 'ALL' && String(meta.tier) !== this.tierFilter) return false;
+      return true;
+    });
+
+    const cardsHtml = filtered.map(id => {
       const c = CONTRACTS[id];
+      const meta = OP_TAXONOMY[id] || { pillar: 'SYMMETRIC', tier: 2, requires: [] };
+      const pillar = PILLARS[meta.pillar];
+      const tier = TIERS[meta.tier];
       const solved = Boolean(state.solved[id]);
       const active = state.contractId === id;
-      const sc = state.lastScores[id];
+      const isRec = id === recId;
+      const stars = getOpStars(id, state.solved, state.mastery);
+      const reqTags = meta.requires.length
+        ? meta.requires.map(r => `<span class="req-tag ${state.solved[r] ? 'met' : ''}">${CONTRACTS[r]?.code || r}</span>`).join('')
+        : '<span class="req-tag met">NO PREREQS</span>';
+
       return `
-        <article class="ops-card ${solved ? 'solved' : ''} ${active ? 'active' : ''}" data-launch="${id}">
+        <article class="ops-card ${solved ? 'solved' : ''} ${active ? 'active' : ''} ${isRec ? 'recommended' : ''}" data-launch="${id}">
           <div class="ops-card-top">
-            <span class="ops-code">${c.code} · ${c.district}</span>
-            <span class="cx-tier ${solved ? 'tier-op' : id === 'walsh' ? 'tier-frontier' : 'tier-core'}">
-              ${solved ? 'BREACHED ✓' : active ? 'ACTIVE' : c.act.split('//')[0].trim()}
-            </span>
+            <span class="ops-code">${c.code} · <span style="color:${pillar.color}">${pillar.short}</span></span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span class="cx-tier" style="color:${tier.color};background:rgba(255,255,255,0.06)">${tier.code}</span>
+              <span class="star-badge ${stars === 3 ? 'gold' : ''}" title="★ Breached · ★★ Coded in Python · ★★★ Pareto Optimal">${renderStarsText(stars)}</span>
+            </div>
           </div>
-          <h3 class="ops-title">${c.name}</h3>
-          <div class="ops-meta">BROKER: <strong>${c.broker}</strong> · ${c.sourceTag}</div>
+          <h3 class="ops-title">${c.name} ${isRec && !solved ? '<span class="rec-tag">NEXT</span>' : ''}</h3>
+          <div class="ops-meta">${c.sourceTag}</div>
           <p class="ops-brief">${c.briefing}</p>
+          <div class="req-row">PREREQS: ${reqTags}</div>
           ${
             solved
-              ? `<div class="ops-intel"><strong>// DECRYPTED INTEL:</strong> ${c.intelDrop}</div>`
-              : `<div class="ops-reward">UNLOCKS RIG MODULE: <span>${c.rewardModule}</span></div>`
+              ? `<div class="ops-intel"><strong>// INTEL:</strong> ${c.intelDrop}</div>`
+              : `<div class="ops-reward">UNLOCKS: <span>${c.rewardModule}</span></div>`
           }
           <div class="ops-card-foot">
-            <span class="mono-dim">${sc ? `BEST: ${sc.ops} ops · ${sc.queries} queries` : 'STATUS: SEALED'}</span>
+            <span class="mono-dim">${c.district}</span>
             <button class="btn-primary-sm" data-launch-btn="${id}">${active ? 'RESUME' : solved ? 'REPLAY' : 'DEPLOY ▸'}</button>
           </div>
         </article>
@@ -105,69 +145,94 @@ export class OpsMapModal {
     const dScore = state.lastScores.daily;
 
     this.overlay.querySelector('#opsContent').innerHTML = `
-      <section class="ops-banner">
-        <div class="ops-banner-left">
-          <div class="ops-kicker">DAILY SEEDED ZERO-DAY BOUNTY // ${dailyContract.data.dateStr}</div>
-          <h3 class="ops-title" style="margin:3px 0">${dailyContract.name} · SEED ${dailyContract.data.seedHex}</h3>
-          <p class="ops-brief" style="margin:0">${dailyContract.briefing}</p>
+      <section class="ops-top-grid">
+        <div class="ops-banner rec-banner">
+          <div class="ops-banner-left">
+            <div class="ops-kicker">RECOMMENDED NEXT OPERATION // GUIDED CURRICULUM</div>
+            <h3 class="ops-title" style="margin:3px 0">${recOp.code}: ${recOp.name}</h3>
+            <p class="ops-brief" style="margin:0">${recOp.objective}</p>
+          </div>
+          <button class="btn-primary-sm" data-launch-btn="${recId}">DEPLOY ${recOp.code} ▸</button>
         </div>
-        <div class="ops-banner-actions">
-          ${
-            dailySolved
-              ? `<button class="btn-amber-sm" id="btnCopyReceipt">COPY BREACH RECEIPT</button>`
-              : ''
-          }
-          <button class="btn-primary-sm" data-launch-btn="daily">${dailySolved ? 'REPLAY DAILY' : 'ACCEPT BOUNTY ▸'}</button>
+
+        <div class="ops-banner">
+          <div class="ops-banner-left">
+            <div class="ops-kicker">DAILY ZERO-DAY // ${dailyContract.data.dateStr}</div>
+            <h3 class="ops-title" style="margin:3px 0">SEED ${dailyContract.data.seedHex}</h3>
+            <p class="ops-brief" style="margin:0">Fresh daily Speck32/64 target · 3-star Pareto leaderboard</p>
+          </div>
+          <div class="ops-banner-actions">
+            ${dailySolved ? '<button class="btn-amber-sm" id="btnCopyReceipt">COPY RECEIPT</button>' : ''}
+            <button class="btn-amber-sm" data-launch-btn="daily">${dailySolved ? 'REPLAY' : 'LAUNCH ▸'}</button>
+          </div>
         </div>
       </section>
 
       <section class="rig-bar">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <div class="mono-dim">INSTALLED CYBERDECK HARDWARE MODULES (${solvedCount}/${total}):</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="filter-group">${pillarBtns}</div>
           <div style="display:flex;gap:6px;">
-            <button class="btn-ghost-sm" id="btnExportSave">EXPORT SAVE CODE</button>
-            <button class="btn-ghost-sm" id="btnImportSave">IMPORT SAVE</button>
+            <button class="btn-ghost-sm" id="btnExportSave">EXPORT SAVE</button>
+            <button class="btn-ghost-sm" id="btnImportSave">IMPORT</button>
           </div>
         </div>
-        <div class="rig-chips">${modulesHtml}</div>
+        <div class="filter-group" style="margin-top:6px;">${tierBtns}</div>
       </section>
+
+      <div class="mono-dim" style="display:flex;justify-content:space-between;">
+        <span>SHOWING ${filtered.length} OF ${total} OPERATIONS</span>
+        <span>MASTERY: ★ Breached · ★★ Python 3 · ★★★ Pareto Optimal</span>
+      </div>
 
       <section class="ops-grid">${cardsHtml}</section>
     `;
 
+    this.overlay.querySelectorAll('[data-pf]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.pillarFilter = btn.dataset.pf;
+        this.audio?.playClick(480, 0.05);
+        this.render(state, dailyContract);
+      });
+    });
+
+    this.overlay.querySelectorAll('[data-tf]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.tierFilter = btn.dataset.tf;
+        this.audio?.playClick(540, 0.05);
+        this.render(state, dailyContract);
+      });
+    });
+
     this.overlay.querySelectorAll('[data-launch-btn]').forEach(btn => {
       btn.addEventListener('click', e => {
         e.stopPropagation();
-        const id = btn.dataset.launchBtn;
         this.close();
-        this.onSelectContract(id);
+        this.onSelectContract(btn.dataset.launchBtn);
       });
     });
 
     this.overlay.querySelectorAll('[data-launch]').forEach(card => {
       card.addEventListener('click', () => {
-        const id = card.dataset.launch;
         this.close();
-        this.onSelectContract(id);
+        this.onSelectContract(card.dataset.launch);
       });
     });
 
     const exportBtn = this.overlay.querySelector('#btnExportSave');
     exportBtn?.addEventListener('click', () => {
-      const payload = btoa(JSON.stringify({ v: 3, solved: state.solved }));
+      const payload = btoa(JSON.stringify({ v: 4, solved: state.solved, mastery: state.mastery }));
       navigator.clipboard?.writeText(payload).catch(() => {});
-      exportBtn.textContent = 'SAVE COPIED ✓';
+      exportBtn.textContent = 'COPIED ✓';
       this.audio?.playClick(760, 0.12);
     });
 
-    const importBtn = this.overlay.querySelector('#btnImportSave');
-    importBtn?.addEventListener('click', () => {
+    this.overlay.querySelector('#btnImportSave')?.addEventListener('click', () => {
       const code = window.prompt('Paste NULLSPACE Operative Save Code:');
       if (!code) return;
       try {
         const parsed = JSON.parse(atob(code.trim()));
         if (parsed && parsed.solved) {
-          this.onImportSave?.(parsed.solved);
+          this.onImportSave?.(parsed.solved, parsed.mastery || {});
           this.render(state, dailyContract);
         }
       } catch {
@@ -179,9 +244,9 @@ export class OpsMapModal {
     if (copyBtn) {
       copyBtn.addEventListener('click', e => {
         e.stopPropagation();
-        const receipt = `NULLSPACE // DAILY ZERO-DAY ${dailyContract.data.dateStr} | SEED ${dailyContract.data.seedHex} | KEY RECOVERED | OPS: ${dScore?.ops ?? 3} | CLEARANCE: ${solvedCount}/${total} (${rank.title})`;
+        const receipt = `NULLSPACE // DAILY ${dailyContract.data.dateStr} | SEED ${dailyContract.data.seedHex} | OPS: ${dScore?.ops ?? 3} | ${solvedCount}/${total} (${rank.title}) | ★${totalStars}/${maxStars}`;
         navigator.clipboard?.writeText(receipt).catch(() => {});
-        copyBtn.textContent = 'RECEIPT COPIED ✓';
+        copyBtn.textContent = 'COPIED ✓';
         this.audio?.playClick(880, 0.14);
       });
     }

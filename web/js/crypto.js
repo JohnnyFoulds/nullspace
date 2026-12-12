@@ -640,6 +640,138 @@ export function auditSpeck2Preprint(sampleCount = 2048, seed = 79500) {
   };
 }
 
+// ============================================================================
+// OP-14: ECB BLOCK MODE DUPLICATE LEAKAGE (ECB GHOST)
+// ============================================================================
+/**
+ * Encrypts a 16-block corporate badge grid in deterministic ECB mode using a
+ * secret bijective 16-bit permutation. Repeated plaintext cells emit IDENTICAL
+ * ciphertext blocks—revealing the hidden 4-char access pattern without the key!
+ */
+export function buildEcbGhostProblem() {
+  // 4x8 pattern where '#' cells spell a clear geometric "7" / vault mark vs '.' background
+  // Even cleaner: 16 blocks (4x4 grid) where 10 blocks are background (0x00) and 6 blocks form an 'H' / 'X' sigil!
+  // Actually let's use a 16-block message where one specific secret block tag repeats 5 times:
+  // Blocks: [BG, BG, BG, BG, BG, KEY, KEY, BG, BG, KEY, BG, BG, BG, KEY, KEY, BG] -> spells 'C' or '7'!
+  const grid = [
+    1, 1, 1, 1,
+    0, 0, 1, 0,
+    0, 1, 0, 0,
+    1, 0, 0, 0
+  ]; // Clear glowing diagonal '7' across a 4x4 block matrix!
+  const k0 = 0x7331;
+  const k1 = 0x9b42;
+  const encBlock = val => {
+    const [x, y] = speck32Encrypt2(val ? 0x4141 : 0x2020, val ? 0x4242 : 0x2020, k0, k1);
+    return ((x << 16) | y) >>> 0;
+  };
+  const blocks = grid.map(encBlock);
+  const sigBlock = encBlock(1);
+  const bgBlock = encBlock(0);
+  return { grid, blocks, sigBlock, bgBlock, secretDigit: 7 };
+}
+
+// ============================================================================
+// OP-15: VAUDENAY (2002) CBC PADDING ORACLE ATTACK (4-BYTE BLOCK FOR CRISP PLAY!)
+// ============================================================================
+export function buildCbcOracleProblem() {
+  // Real 4-byte block cipher: bijective 32-bit Speck32/64 encryption!
+  const roundKeys = [0x1918, 0x2b18, 0x42a1, 0x7950];
+  const iv = [0x4a, 0x91, 0x2c, 0x7f];
+  // Plaintext "KEY\x01" (3 ASCII bytes + valid PKCS#7 pad 0x01!)
+  const plainBytes = [0x4b, 0x45, 0x59, 0x01]; // 'K', 'E', 'Y', pad=1
+  const xored = plainBytes.map((b, i) => b ^ iv[i]);
+  const px = (xored[0] << 8) | xored[1];
+  const py = (xored[2] << 8) | xored[3];
+  const [cx, cy] = speck32EncryptN(px, py, roundKeys);
+  const c1 = [(cx >>> 8) & 0xff, cx & 0xff, (cy >>> 8) & 0xff, cy & 0xff];
+
+  // Exact inverse 4-round Speck32/64 to recover intermediate I1 = D_K(C1)
+  function decBlock(block) {
+    let lx = (block[0] << 8) | block[1];
+    let ly = (block[2] << 8) | block[3];
+    for (let r = roundKeys.length - 1; r >= 0; r--) {
+      [lx, ly] = speck32InvRound(lx, ly, roundKeys[r]);
+    }
+    return [(lx >>> 8) & 0xff, lx & 0xff, (ly >>> 8) & 0xff, ly & 0xff];
+  }
+
+  const intermediate = decBlock(c1);
+
+  function checkPadding(customIv, customC1 = c1) {
+    const inter = customC1 === c1 ? intermediate : decBlock(customC1);
+    const p = inter.map((b, i) => (b ^ (customIv[i] & 0xff)) & 0xff);
+    const padLen = p[3];
+    if (padLen < 1 || padLen > 4) return false;
+    for (let i = 4 - padLen; i < 4; i++) {
+      if (p[i] !== padLen) return false;
+    }
+    return true;
+  }
+
+  return { iv, c1, intermediate, plainBytes, plainText: 'KEY', checkPadding };
+}
+
+// ============================================================================
+// OP-16: FERMAT FACTORIZATION ON CLOSE RSA PRIMES (BONEH 1999)
+// ============================================================================
+export function buildFermatRsaProblem() {
+  // Real primes p = 31643, q = 31667 (|p - q| = 24, midpoint a = 31655, b = 12)
+  const p = 31643;
+  const q = 31667;
+  const N = p * q; // 1,002,038,881 (exact safe integer!)
+  return { p, q, N, aTrue: 31655, bTrue: 12 };
+}
+
+// ============================================================================
+// OP-17: ECDSA NONCE REUSE CATASTROPHE (SONY PS3 / BITCOIN CLASSIC!)
+// ============================================================================
+export function modInv(a, m) {
+  let t = 0n, newT = 1n;
+  let r = BigInt(m), newR = ((BigInt(a) % BigInt(m)) + BigInt(m)) % BigInt(m);
+  while (newR !== 0n) {
+    const q = r / newR;
+    [t, newT] = [newT, t - q * newT];
+    [r, newR] = [newR, r - q * newR];
+  }
+  if (r > 1n) return 0;
+  return Number(t < 0n ? t + BigInt(m) : t);
+}
+
+export function buildEcdsaNonceReuseProblem() {
+  // Prime subgroup order n = 10007
+  const n = 10007;
+  const privKeyD = 4219;
+  const reusedK = 7950;
+  const r = 3812; // x-coord of k*G mod n (identical in BOTH signatures!)
+  const z1 = 1337;
+  const z2 = 9001;
+  const kInv = modInv(reusedK, n);
+  const s1 = Number((BigInt(kInv) * (BigInt(z1) + BigInt(r) * BigInt(privKeyD))) % BigInt(n));
+  const s2 = Number((BigInt(kInv) * (BigInt(z2) + BigInt(r) * BigInt(privKeyD))) % BigInt(n));
+  return { n, r, z1, s1, z2, s2, reusedK, privKeyD };
+}
+
+// ============================================================================
+// OP-18: INTEGRAL / ZERO-SUM CRYPTANALYSIS (KNUDSEN-WAGNER / TODO)
+// ============================================================================
+/**
+ * Generates 4 suspected hardware chips (2 reduced-round bijective SPN chips whose
+ * 16-input ALL-set XOR-sum collapses identically to 0x0, and 2 noisy/full chips
+ * whose XOR-sum is non-zero).
+ */
+export function buildIntegralZeroProblem() {
+  const sbox = LINEAR_SBOX; // 4-bit bijection: XOR of all 16 outputs == 0!
+  const chips = [
+    { id: 0, name: 'CHIP-A // 1R-SPN', balanced: true, fn: x => (sbox[(x ^ 0x5) & 0xf] ^ 0xa) & 0xf },
+    { id: 1, name: 'CHIP-B // NOISE-CORE', balanced: false, fn: x => ((sbox[(x ^ 0x3) & 0xf] + (x & 3)) ^ 0x7) & 0xf },
+    { id: 2, name: 'CHIP-C // 2R-BIJECT', balanced: true, fn: x => (sbox[(sbox[(x ^ 0x9) & 0xf] ^ 0x4) & 0xf] ^ 0xc) & 0xf },
+    { id: 3, name: 'CHIP-D // ASYMM-CORE', balanced: false, fn: x => ((sbox[(x + 1) & 0xf] + (x & 5)) ^ 0x2) & 0xf }
+  ];
+  return { chips };
+}
+
+
 
 
 

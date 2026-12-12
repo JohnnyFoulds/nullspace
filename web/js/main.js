@@ -1,4 +1,4 @@
-// NULLSPACE // Full 7-Contract Cyberpunk Cryptanalysis Deck + Daily Zero-Day Bounty
+// NULLSPACE // Full 18-Operation Taxonomy Cyberpunk Cryptanalysis Deck + Daily Zero-Day Bounty
 import { VaultScene3D } from './scene3d.js';
 import { CyberAudioEngine } from './audio.js';
 import { SignalOscilloscope } from './oscilloscope.js';
@@ -20,6 +20,7 @@ import {
   evaluateBSGS,
   gcd,
   modPow,
+  modInv,
   hex2,
   hex4,
   bin8
@@ -27,6 +28,7 @@ import {
 import { runPythonExploit } from './pythonRunner.js';
 import { CodexController } from './codex.js';
 import { OpsMapModal, getOperativeRank } from './opsModal.js';
+import { getOpStars, renderStarsText } from './ontology.js';
 
 const TODAY_STR = new Date().toISOString().slice(0, 10);
 const DAILY_CONTRACT = buildDailyContract(TODAY_STR);
@@ -36,12 +38,20 @@ function getContract(id) {
 }
 
 function loadSavedClearance() {
-  const base = { xor: false, stream: false, carry: false, speck: false, trail: false, bayes: false, walsh: false, linear: false, cpa: false, lattice: false, bsgs: false, bellcore: false, audit: false, daily: false };
+  const base = { xor: false, stream: false, carry: false, ecb: false, speck: false, cbc: false, trail: false, linear: false, bsgs: false, fermat: false, ecdsa: false, integral: false, bayes: false, cpa: false, bellcore: false, lattice: false, walsh: false, audit: false, daily: false };
   try {
     const raw = localStorage.getItem('nullspace_solved_v3');
     if (raw) return { ...base, ...JSON.parse(raw) };
   } catch {}
   return base;
+}
+
+function loadSavedMastery() {
+  try {
+    const raw = localStorage.getItem('nullspace_mastery_v4');
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return {};
 }
 
 const appState = {
@@ -53,12 +63,15 @@ const appState = {
   mobileTab: 'probe',
   guideDismissed: Boolean(localStorage.getItem('nullspace_guide_done')),
   solved: loadSavedClearance(),
+  mastery: loadSavedMastery(),
   lastScores: {},
 
   xor: { mask: 0x00, cribUsed: false, queries: 0 },
   stream: { isSplit: false, k0: 0x00, k1: 0x00, queries: 0 },
   carry: { probeBit: 0, probes: 1 },
+  ecb: { clustered: false, guess: null },
   speck: { computedPre: false, recoveredKey: null, diffPulse: false },
+  cbc: { crackedBytes: 0, inter: [0, 0, 0, 0], plainChars: ['?', '?', '?', '?'], queries: 0 },
   daily: { computedPre: false, recoveredKey: null },
   trail: { pairCount: 0, scores: new Array(32).fill(0), selectedIdx: null },
   bayes: { activeCh: 0, tags: [null, null, null, null, null, null] },
@@ -67,6 +80,9 @@ const appState = {
   cpa: { scanned: false, corrs: new Array(64).fill(0), peakKey: null },
   lattice: { b1: [...CONTRACTS.lattice.data.initialB1], b2: [...CONTRACTS.lattice.data.initialB2], steps: 0 },
   bsgs: { strideM: 10, giantStep: 0 },
+  fermat: { a: Math.ceil(Math.sqrt(CONTRACTS.fermat.data.N)), cleaved: false, steps: 0 },
+  ecdsa: { solvedK: false, solvedD: false, recK: null, recD: null },
+  integral: { swept: false, xorSums: [0, 0, 0, 0], flags: [null, null, null, null] },
   bellcore: { cleaved: false },
   audit: { ranAudit: false },
 
@@ -74,7 +90,9 @@ const appState = {
     xor: CONTRACTS.xor.starterPython,
     stream: CONTRACTS.stream.starterPython,
     carry: CONTRACTS.carry.starterPython,
+    ecb: CONTRACTS.ecb.starterPython,
     speck: CONTRACTS.speck.starterPython,
+    cbc: CONTRACTS.cbc.starterPython,
     trail: CONTRACTS.trail.starterPython,
     bayes: CONTRACTS.bayes.starterPython,
     walsh: CONTRACTS.walsh.starterPython,
@@ -82,6 +100,9 @@ const appState = {
     cpa: CONTRACTS.cpa.starterPython,
     lattice: CONTRACTS.lattice.starterPython,
     bsgs: CONTRACTS.bsgs.starterPython,
+    fermat: CONTRACTS.fermat.starterPython,
+    ecdsa: CONTRACTS.ecdsa.starterPython,
+    integral: CONTRACTS.integral.starterPython,
     bellcore: CONTRACTS.bellcore.starterPython,
     audit: CONTRACTS.audit.starterPython,
     daily: DAILY_CONTRACT.starterPython
@@ -96,8 +117,9 @@ const codex = new CodexController(audio);
 const opsModal = new OpsMapModal(
   audio,
   id => switchContract(id),
-  imported => {
-    appState.solved = { ...appState.solved, ...imported };
+  (importedSolved, importedMastery = {}) => {
+    appState.solved = { ...appState.solved, ...importedSolved };
+    appState.mastery = { ...appState.mastery, ...importedMastery };
     saveClearance();
     renderAll();
   }
@@ -150,12 +172,26 @@ function logTerminal(lines, clear = false) {
 function saveClearance() {
   try {
     localStorage.setItem('nullspace_solved_v3', JSON.stringify(appState.solved));
+    localStorage.setItem('nullspace_mastery_v4', JSON.stringify(appState.mastery));
   } catch {}
 }
 
-function markBreached(contractId, score) {
+function markBreached(contractId, score, viaPython = false) {
   const wasSolved = appState.solved[contractId];
+  const c = getContract(contractId);
+  const prev = appState.mastery[contractId] || {};
+  const isPareto = Boolean(
+    score &&
+    c?.benchmarks &&
+    score.ops <= c.benchmarks.ops.ideal * 3 &&
+    score.queries <= c.benchmarks.queries.ideal * 2
+  );
   appState.solved[contractId] = true;
+  appState.mastery[contractId] = {
+    breached: true,
+    coded: Boolean(prev.coded || viaPython),
+    pareto: Boolean(prev.pareto || (viaPython && isPareto))
+  };
   appState.lastScores[contractId] = score;
   saveClearance();
   scene3d.triggerBreachFlash();
@@ -310,6 +346,11 @@ function getCurrentClarity() {
   }
   if (id === 'bellcore') return appState.bellcore.cleaved ? 1.0 : 0.25;
   if (id === 'audit') return appState.audit.ranAudit ? 0.88 : 0.18;
+  if (id === 'ecb') return appState.ecb.clustered ? 0.78 : 0.16;
+  if (id === 'cbc') return 0.15 + (appState.cbc.crackedBytes / 4) * 0.82;
+  if (id === 'fermat') return appState.fermat.cleaved ? 1.0 : 0.28;
+  if (id === 'ecdsa') return appState.ecdsa.solvedD ? 1.0 : appState.ecdsa.solvedK ? 0.62 : 0.2;
+  if (id === 'integral') return appState.integral.swept ? 0.86 : 0.18;
   return 0;
 }
 
@@ -382,6 +423,20 @@ function syncVisuals() {
     scene3d.updateBellcoreVisuals(appState.bellcore.cleaved || breached, c.data.p, c.data.q);
   } else if (id === 'audit') {
     scene3d.updateAuditVisuals(appState.audit.ranAudit || breached, c.data.measured, c.data.trueProb, breached);
+  } else if (id === 'ecb') {
+    scene3d.updateEcbVisuals(c.data.grid, appState.ecb.clustered, breached);
+  } else if (id === 'cbc') {
+    scene3d.updateCbcVisuals(
+      breached ? 4 : appState.cbc.crackedBytes,
+      breached ? ['K', 'E', 'Y', '·1'] : appState.cbc.plainChars,
+      breached
+    );
+  } else if (id === 'fermat') {
+    scene3d.updateBellcoreVisuals(appState.fermat.cleaved || breached, c.data.p, c.data.q, 'a − b (SEEKING √N)', 'a + b (CLOSE PRIME)');
+  } else if (id === 'ecdsa') {
+    scene3d.updateEcdsaVisuals(appState.ecdsa.solvedK || breached, appState.ecdsa.solvedD || breached, breached);
+  } else if (id === 'integral') {
+    scene3d.updateIntegralVisuals(appState.integral.swept || breached, appState.integral.xorSums, breached);
   }
 
   // Show gentle First-Play Guide only on OP-01 before dismissed or breached
@@ -992,6 +1047,234 @@ function renderProbeDock() {
       logTerminal(`> [PAPER AUDIT COMPLETE] Rival claim falsified and corrected to Pr ≈ 0.50!`);
       renderAll();
     });
+  } else if (id === 'ecb') {
+    const cl = appState.ecb.clustered || breached;
+    const uniq = new Set(c.data.blocks).size;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">CAPTURED BLOCKS</div><div class="speck-v">16 (4×4)</div></div>
+        <div class="speck-cell"><div class="speck-k">UNIQUE BLOCKS</div><div class="speck-v">${cl ? `${uniq} ONLY!` : 'UNSCANNED'}</div></div>
+        <div class="speck-cell"><div class="speck-k">REPEATED FOREGROUND</div><div class="speck-v">${cl ? '7 / 16 CELLS' : 'HIDDEN'}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">BADGE DIGIT</div><div class="speck-v">${breached ? '"7" VERIFIED' : cl ? 'READ 3D GRID' : 'LOCKED'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnEcbCluster">⚡ 1. CLUSTER IDENTICAL BLOCKS</button>
+          <button class="btn-ghost-sm" data-ecb-guess="3">DIGIT 3</button>
+          <button class="btn-ghost-sm" data-ecb-guess="7">DIGIT 7</button>
+          <button class="btn-ghost-sm" data-ecb-guess="9">DIGIT 9</button>
+        </div>
+        <button class="btn-primary-sm" id="btnEcbNext">${breached ? 'NEXT: SPECK 1R ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnEcbCluster').addEventListener('click', () => {
+      appState.ecb.clustered = true;
+      audio.playClick(640, 0.16);
+      osc.setState(0.78, 0.7);
+      logTerminal([`> Scanned 16 ECB ciphertext blocks: only ${uniq} distinct 32-bit values exist!`, `> Highlighted identical blocks in 3D grid -> silhouette emerges! Pick the revealed digit.`]);
+      renderAll();
+    });
+    dock.querySelectorAll('[data-ecb-guess]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const g = Number(btn.dataset.ecbGuess);
+        appState.ecb.clustered = true;
+        if (g === c.data.secretDigit) {
+          markBreached('ecb', { queries: 16, ops: 32, lines: 10 });
+          logTerminal([`> ECB Ghost Silhouette confirmed: digit "${g}" recovered without touching the key!`, `> [ECB MODE COMPROMISED]`]);
+        } else {
+          audio.playSpark(3);
+          logTerminal(`> Digit "${g}" does not match the glowing 4×4 silhouette—look closely at the 3D tiles!`);
+        }
+        renderAll();
+      });
+    });
+    $('btnEcbNext').addEventListener('click', () => {
+      if (breached) switchContract(nextId || 'speck');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'cbc') {
+    const cr = breached ? 4 : appState.cbc.crackedBytes;
+    const chars = breached ? ['K', 'E', 'Y', '·1'] : appState.cbc.plainChars;
+    const plainPreview = chars.slice(0, 3).join('');
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">IV (HEX)</div><div class="speck-v">${c.data.iv.map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}</div></div>
+        <div class="speck-cell"><div class="speck-k">CRACKED BYTES</div><div class="speck-v">${cr} / 4 (R→L)</div></div>
+        <div class="speck-cell"><div class="speck-k">ORACLE QUERIES</div><div class="speck-v">${appState.cbc.queries}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">DECRYPTED TOKEN</div><div class="speck-v">${breached ? '"KEY" ✓' : `"${plainPreview}"`}</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnCbcStep">⚡ STEP BYTE ORACLE (pos ${Math.max(0, 3 - cr)})</button>
+          <button class="btn-ghost-sm" id="btnCbcReset">RESET</button>
+        </div>
+        <button class="btn-primary-sm" id="btnCbcNext">${breached ? 'NEXT: SPECK 2R ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnCbcStep').addEventListener('click', () => {
+      if (appState.cbc.crackedBytes >= 4) return;
+      const pos = 3 - appState.cbc.crackedBytes;
+      const pad = 4 - pos;
+      let tries = 0;
+      for (let g = 0; g < 256; g++) {
+        tries++;
+        const testIv = [0, 0, 0, 0];
+        for (let k = pos + 1; k < 4; k++) testIv[k] = appState.cbc.inter[k] ^ pad;
+        testIv[pos] = g;
+        if (c.data.checkPadding(testIv)) {
+          if (pos === 3) {
+            const verifyIv = [...testIv];
+            verifyIv[2] ^= 1;
+            tries++;
+            if (!c.data.checkPadding(verifyIv)) continue;
+          }
+          appState.cbc.inter[pos] = g ^ pad;
+          const pByte = appState.cbc.inter[pos] ^ c.data.iv[pos];
+          appState.cbc.plainChars[pos] = pos === 3 ? `·${pByte}` : String.fromCharCode(pByte);
+          appState.cbc.crackedBytes++;
+          appState.cbc.queries += tries;
+          audio.playClick(480 + appState.cbc.crackedBytes * 95, 0.14);
+          logTerminal(`> Byte pos=${pos} (pad=0x0${pad}): oracle VALID at IV'[${pos}]=${hex2(g)} after ${tries} queries -> P[${pos}]=${pos === 3 ? hex2(pByte) + ' (PKCS#7 pad)' : `'${String.fromCharCode(pByte)}'`}`);
+          if (appState.cbc.crackedBytes === 4) {
+            markBreached('cbc', { queries: appState.cbc.queries, ops: appState.cbc.queries * 2, lines: 19 });
+            logTerminal([`> All 4 bytes decrypted without touching the cipher key -> "${c.data.plainText}"!`, `> [VAUDENAY CBC PADDING ORACLE BREACHED]`]);
+          }
+          break;
+        }
+      }
+      renderAll();
+    });
+    $('btnCbcReset').addEventListener('click', () => {
+      appState.cbc = { crackedBytes: 0, inter: [0, 0, 0, 0], plainChars: ['?', '?', '?', '?'], queries: 0 };
+      appState.solved.cbc = false;
+      audio.playClick(240, 0.08);
+      renderAll();
+    });
+    $('btnCbcNext').addEventListener('click', () => {
+      if (breached) switchContract(nextId || 'trail');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'fermat') {
+    const { N, p, q, aTrue, bTrue } = c.data;
+    const cl = appState.fermat.cleaved || breached;
+    const aStart = Math.ceil(Math.sqrt(N));
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">RSA MODULUS N</div><div class="speck-v">${N.toLocaleString()}</div></div>
+        <div class="speck-cell"><div class="speck-k">START a = ⌈√N⌉</div><div class="speck-v">${aStart.toLocaleString()}</div></div>
+        <div class="speck-cell"><div class="speck-k">b² = a² − N</div><div class="speck-v">${cl ? `${bTrue}² = ${bTrue * bTrue} ✓` : 'UNTESTED'}</div></div>
+        <div class="speck-cell ${cl ? 'breached' : 'key-cell'}"><div class="speck-k">PRIMES (p, q)</div><div class="speck-v">${cl ? `${p} × ${q}` : 'LOCKED'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <button class="btn-amber-sm" id="btnFermatRun">⚡ FIRE FERMAT SQUARE TEST (a² − N)</button>
+        <button class="btn-primary-sm" id="btnFermatNext">${cl ? 'NEXT: ECDSA REUSE ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnFermatRun').addEventListener('click', () => {
+      let a = Math.ceil(Math.sqrt(N));
+      let steps = 0;
+      while (steps < 1000) {
+        steps++;
+        const b2 = a * a - N;
+        const b = Math.floor(Math.sqrt(b2));
+        if (b * b === b2) {
+          appState.fermat = { a, cleaved: true, steps };
+          markBreached('fermat', { queries: steps, ops: steps * 5, lines: 12 });
+          logTerminal([`> FERMAT HIT in ${steps} step! a=${a}, b=${b} (${a}² - ${b}² = ${N})`, `> Cleaved N = ${a - b} × ${a + b}!`, `> [CLOSE-PRIME RSA CA COMPROMISED]`]);
+          break;
+        }
+        a++;
+      }
+      renderAll();
+    });
+    $('btnFermatNext').addEventListener('click', () => {
+      if (cl) switchContract(nextId || 'ecdsa');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'ecdsa') {
+    const { n, r, z1, s1, z2, s2, reusedK, privKeyD } = c.data;
+    const sk = appState.ecdsa.solvedK || breached;
+    const sd = appState.ecdsa.solvedD || breached;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">SHARED r (mod ${n})</div><div class="speck-v">${r}</div></div>
+        <div class="speck-cell"><div class="speck-k">SIGS (s₁, s₂)</div><div class="speck-v">${s1}, ${s2}</div></div>
+        <div class="speck-cell"><div class="speck-k">REUSED NONCE k</div><div class="speck-v">${sk ? reusedK : 'HIDDEN'}</div></div>
+        <div class="speck-cell ${sd ? 'breached' : 'key-cell'}"><div class="speck-k">PRIVATE KEY d</div><div class="speck-v">${sd ? `${privKeyD} ✓` : 'LOCKED'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnEcdsaK">1. CANCEL d → SOLVE k</button>
+          <button class="btn-amber-sm" id="btnEcdsaD">2. EXTRACT MASTER KEY d</button>
+        </div>
+        <button class="btn-primary-sm" id="btnEcdsaNext">${sd ? 'NEXT: INTEGRAL 0 ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnEcdsaK').addEventListener('click', () => {
+      const k = (((z1 - z2) * modInv(s1 - s2, n)) % n + n) % n;
+      appState.ecdsa.solvedK = true;
+      appState.ecdsa.recK = k;
+      audio.playClick(620, 0.15);
+      logTerminal(`> Subtracted equations mod ${n}: k = (${z1} - ${z2}) · (${s1} - ${s2})⁻¹ ≡ ${k} (mod ${n})`);
+      renderAll();
+    });
+    $('btnEcdsaD').addEventListener('click', () => {
+      const k = (((z1 - z2) * modInv(s1 - s2, n)) % n + n) % n;
+      const d = (((s1 * k - z1) * modInv(r, n)) % n + n) % n;
+      appState.ecdsa = { solvedK: true, solvedD: true, recK: k, recD: d };
+      markBreached('ecdsa', { queries: 2, ops: 8, lines: 8 });
+      logTerminal([`> Plugged k=${k} back in: d = (${s1}·${k} - ${z1}) · ${r}⁻¹ ≡ ${d} (mod ${n})`, `> [ECDSA WALLET MASTER KEY DRAINED]`]);
+      renderAll();
+    });
+    $('btnEcdsaNext').addEventListener('click', () => {
+      if (sd) switchContract(nextId || 'integral');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'integral') {
+    const swept = appState.integral.swept || breached;
+    const sums = appState.integral.xorSums;
+    const chipBtns = c.data.chips.map((ch, idx) => {
+      const s = sums[idx];
+      const cls = swept && s === 0 ? 'bit-switch emerald' : swept ? 'bit-switch amber' : 'bit-switch';
+      return `<button class="${cls}" data-int-chip="${idx}">
+        <span class="bit-val">CHIP-${String.fromCharCode(65 + idx)}</span>
+        <span class="bit-wt">${swept ? `⊕ = 0x${s.toString(16).toUpperCase()}` : 'UNTESTED'}</span>
+      </button>`;
+    }).join('');
+    dock.innerHTML = `
+      <div class="bit-row" style="grid-template-columns:repeat(4,1fr);">${chipBtns}</div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnIntSweep">⚡ 1. SATURATE ALL-SET (0..15)</button>
+          <button class="btn-primary-sm" id="btnIntFlag">${breached ? 'NEXT: BAYES 4R ▸' : '2. FLAG ZERO-SUM CHIPS'}</button>
+        </div>
+        <button class="btn-ghost-sm" id="btnIntPy">PYTHON 3 ▸</button>
+      </div>
+    `;
+    $('btnIntSweep').addEventListener('click', () => {
+      appState.integral.swept = true;
+      appState.integral.xorSums = c.data.chips.map(ch => {
+        let xs = 0;
+        for (let x = 0; x < 16; x++) xs ^= ch.fn(x);
+        return xs;
+      });
+      audio.playClick(680, 0.16);
+      osc.setState(0.86, 0.75);
+      logTerminal([
+        `> Saturated all 4 chips across full ALL-set x ∈ {0..15} (64 evaluations):`,
+        ...c.data.chips.map((ch, i) => `  ${ch.name}: ⊕ F(x) = 0x${appState.integral.xorSums[i].toString(16).toUpperCase()} ${appState.integral.xorSums[i] === 0 ? '← BALANCED ZERO-SUM!' : '(non-zero)'}`)
+      ]);
+      renderAll();
+    });
+    $('btnIntFlag').addEventListener('click', () => {
+      if (breached) { switchContract(nextId || 'bayes'); return; }
+      if (!appState.integral.swept) { audio.playSpark(2); logTerminal('> Run the 16-input ALL-set saturation sweep first!'); return; }
+      appState.integral.flags = appState.integral.xorSums.map(s => s === 0);
+      markBreached('integral', { queries: 64, ops: 128, lines: 8 });
+      logTerminal([`> Flagged CHIP-A and CHIP-C as balanced (XOR-sum == 0x0)!`, `> [INTEGRAL ZERO-SUM DISTINGUISHER BREACHED]`]);
+      renderAll();
+    });
+    $('btnIntPy').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); });
   }
 }
 
@@ -1106,6 +1389,46 @@ function renderPatchbay() {
       { title: 'CARRY_DISCREPANCY', meta: appState.audit.ranAudit || breached ? 'Measured: 51.4% (≠100%!)' : 'Measure bit-8 carry runs', state: appState.audit.ranAudit || breached ? 'locked' : '' },
       { title: 'PUBLISH_CORRECTION', meta: breached ? 'FLAW FALSIFIED ✓' : 'Submit audited bound', state: breached ? 'locked' : '' }
     ];
+  } else if (id === 'ecb') {
+    nodes = [
+      { title: 'INTERCEPT_16_BLOCKS', meta: '4×4 ECB encrypted badge', state: 'active' },
+      { title: 'DUPLICATE_CLUSTER', meta: appState.ecb.clustered || breached ? 'Only 2 unique blocks!' : 'Group identical ciphertexts', state: appState.ecb.clustered || breached ? 'locked' : 'active' },
+      { title: 'SILHOUETTE_RENDER', meta: appState.ecb.clustered || breached ? 'Diagonal "7" exposed' : 'Map minority block -> "#"', state: appState.ecb.clustered || breached ? 'locked' : '' },
+      { title: 'BADGE_DIGIT_LOCK', meta: breached ? 'DIGIT "7" BREACHED ✓' : 'Verify hidden digit', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'cbc') {
+    const cr = breached ? 4 : appState.cbc.crackedBytes;
+    nodes = [
+      { title: 'INTERCEPT_IV_C1', meta: '4-byte Speck32 CBC block', state: 'active' },
+      { title: 'MUTATE_IV_RIGHT_TO_LEFT', meta: `Cracked ${cr}/4 bytes (pos 3→0)`, state: cr > 0 ? 'locked' : 'active' },
+      { title: 'PKCS7_ORACLE_QUERY', meta: `Queries: ${appState.cbc.queries}`, state: cr >= 3 ? 'locked' : '' },
+      { title: 'PLAINTEXT_PEEL', meta: breached ? 'TOKEN "KEY" DECRYPTED ✓' : 'P[j] = I[j] ⊕ IV[j]', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'fermat') {
+    const cl = appState.fermat.cleaved || breached;
+    nodes = [
+      { title: 'LOAD_MODULUS_N', meta: 'N = 1,002,038,881', state: 'active' },
+      { title: 'START_CEIL_SQRT_N', meta: 'a = ⌈√N⌉ = 31,655', state: cl ? 'locked' : 'active' },
+      { title: 'TEST_PERFECT_SQUARE', meta: cl ? 'b² = 144 = 12² ✓' : 'Check b² = a² − N', state: cl ? 'locked' : '' },
+      { title: 'CLEAVE_P_AND_Q', meta: cl ? '31,643 × 31,667 ✓' : 'p = a−b, q = a+b', state: cl ? 'locked' : '' }
+    ];
+  } else if (id === 'ecdsa') {
+    const sk = appState.ecdsa.solvedK || breached;
+    const sd = appState.ecdsa.solvedD || breached;
+    nodes = [
+      { title: 'DETECT_SHARED_R', meta: 'r = 3,812 identical in 2 sigs!', state: 'locked' },
+      { title: 'SUBTRACT_SIG_EQS', meta: '(s₁ − s₂)·k ≡ z₁ − z₂ (mod n)', state: sk ? 'locked' : 'active' },
+      { title: 'ISOLATE_NONCE_K', meta: sk ? 'k = 7,950 ✓' : 'Multiply by (s₁ − s₂)⁻¹', state: sk ? 'locked' : '' },
+      { title: 'EXTRACT_PRIVATE_D', meta: sd ? 'd = 4,219 EXTRACTED ✓' : 'd = (s₁·k − z₁)·r⁻¹', state: sd ? 'locked' : '' }
+    ];
+  } else if (id === 'integral') {
+    const sw = appState.integral.swept || breached;
+    nodes = [
+      { title: 'BUILD_ALL_SET_0_15', meta: 'Saturate all 16 4-bit inputs', state: 'active' },
+      { title: 'EVALUATE_4_CHIPS', meta: '64 black-box evaluations', state: sw ? 'locked' : 'active' },
+      { title: 'ACCUMULATE_XOR_SUM', meta: sw ? 'A:0x0 B:0xA C:0x0 D:0xE' : 'Compute ⨁ F(x)', state: sw ? 'locked' : '' },
+      { title: 'FLAG_ZERO_SUM_CORES', meta: breached ? 'CHIP-A & CHIP-C EXPOSED ✓' : 'Flag balanced 0x0 chips', state: breached ? 'locked' : '' }
+    ];
   }
 
   host.innerHTML = `<div class="pb-flow">${nodes.map((n, idx) => `
@@ -1145,6 +1468,13 @@ function renderPatchbay() {
       else if (id === 'bellcore' && idx >= 2) $('btnBellCleave')?.click();
       else if (id === 'audit' && idx <= 2) $('btnRunAudit')?.click();
       else if (id === 'audit' && idx === 3) $('btnAuditSubmit')?.click();
+      else if (id === 'ecb' && idx <= 2) $('btnEcbCluster')?.click();
+      else if (id === 'cbc' && idx >= 1) $('btnCbcStep')?.click();
+      else if (id === 'fermat' && idx >= 1) $('btnFermatRun')?.click();
+      else if (id === 'ecdsa' && idx <= 2) $('btnEcdsaK')?.click();
+      else if (id === 'ecdsa' && idx === 3) $('btnEcdsaD')?.click();
+      else if (id === 'integral' && idx <= 2) $('btnIntSweep')?.click();
+      else if (id === 'integral' && idx === 3) $('btnIntFlag')?.click();
     });
   });
 }
@@ -1442,6 +1772,89 @@ function executePython() {
         }
       }
     };
+  } else if (id === 'ecb') {
+    env = {
+      blocks: [...c.data.blocks],
+      oracle: {
+        submit: digit => {
+          oracleQueries = 16;
+          submittedValue = digit;
+          appState.ecb.clustered = true;
+          if (digit === c.data.secretDigit) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'cbc') {
+    env = {
+      iv: [...c.data.iv],
+      oracle: {
+        check_padding: testIv => {
+          oracleQueries++;
+          return c.data.checkPadding(testIv);
+        },
+        submit: text => {
+          submittedValue = String(text);
+          if (submittedValue === c.data.plainText) {
+            appState.cbc.crackedBytes = 4;
+            appState.cbc.plainChars = ['K', 'E', 'Y', '·1'];
+            appState.cbc.queries = oracleQueries;
+            submittedCorrect = true;
+          }
+        }
+      }
+    };
+  } else if (id === 'fermat') {
+    env = {
+      N: c.data.N,
+      oracle: {
+        submit: (pVal, qVal) => {
+          oracleQueries = 1;
+          submittedValue = `${pVal} x ${qVal}`;
+          if (pVal > 1 && qVal > 1 && pVal * qVal === c.data.N) {
+            appState.fermat.cleaved = true;
+            submittedCorrect = true;
+          }
+        }
+      }
+    };
+  } else if (id === 'ecdsa') {
+    env = {
+      n: c.data.n, r: c.data.r, z1: c.data.z1, s1: c.data.s1, z2: c.data.z2, s2: c.data.s2,
+      oracle: {
+        submit: (kVal, dVal) => {
+          oracleQueries = 2;
+          submittedValue = `k=${kVal}, d=${dVal}`;
+          if (kVal === c.data.reusedK) appState.ecdsa.solvedK = true;
+          if (kVal === c.data.reusedK && dVal === c.data.privKeyD) {
+            appState.ecdsa = { solvedK: true, solvedD: true, recK: kVal, recD: dVal };
+            submittedCorrect = true;
+          }
+        }
+      }
+    };
+  } else if (id === 'integral') {
+    const flags = new Array(c.data.chips.length).fill(null);
+    env = {
+      oracle: {
+        chip_count: c.data.chips.length,
+        eval_chip: (cid, x) => {
+          oracleQueries++;
+          return c.data.chips[cid].fn(x & 0xf);
+        },
+        flag: (cid, isBal) => {
+          flags[cid] = Boolean(isBal);
+          appState.integral.swept = true;
+          let xs = 0;
+          for (let x = 0; x < 16; x++) xs ^= c.data.chips[cid].fn(x);
+          appState.integral.xorSums[cid] = xs;
+          appState.integral.flags[cid] = Boolean(isBal);
+          if (flags.every((f, idx) => f !== null && f === c.data.chips[idx].balanced)) {
+            submittedCorrect = true;
+            submittedValue = '4/4 CHIPS AUDITED';
+          }
+        }
+      }
+    };
   }
 
   const res = runPythonExploit(code, env);
@@ -1455,8 +1868,9 @@ function executePython() {
 
   const out = [...res.logs];
   if (submittedCorrect) {
-    markBreached(id, { queries: Math.max(1, oracleQueries), ops: res.ops, lines: res.lines });
-    out.push(`> [VERIFIED] ${c.code} BREACHED via Python 3 (${res.ops} ops, ${res.lines} lines)!`);
+    markBreached(id, { queries: Math.max(1, oracleQueries), ops: res.ops, lines: res.lines }, true);
+    const stars = getOpStars(id, appState.solved, appState.mastery);
+    out.push(`> [VERIFIED] ${c.code} BREACHED via Python 3 (${res.ops} ops, ${res.lines} lines) · MASTERY: ${renderStarsText(stars)}`);
   } else {
     audio.playSpark(2);
     out.push(`> Script finished (${res.ops} ops). Submitted: ${submittedValue === null ? 'none' : submittedValue} — vault still sealed.`);
@@ -1509,7 +1923,7 @@ $('btnCinema').addEventListener('click', () => {
   renderAll();
 });
 $('btnCodex').addEventListener('click', () => {
-  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', speck: 'speck', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', bellcore: 'bellcore', audit: 'audit' };
+  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', ecb: 'modes', speck: 'speck', cbc: 'modes', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', fermat: 'rsa', ecdsa: 'ecdsa', integral: 'integral', bellcore: 'bellcore', audit: 'audit' };
   codex.open(topicMap[appState.contractId] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
 });
 $('btnDismissGuide').addEventListener('click', () => {

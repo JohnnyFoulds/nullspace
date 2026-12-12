@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, gcd } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -176,7 +176,7 @@ function transpilePython(src) {
     const forM = line.match(/^for\s+([a-zA-Z_]\w*(?:\s*,\s*[a-zA-Z_]\w*)*)\s+in\s+(.+):$/);
     if (forM) {
       const target = forM[1].includes(',') ? `[${forM[1]}]` : forM[1];
-      out.push(`for (const ${target} of ${transformExpr(forM[2])}) { __tick();`);
+      out.push(`for (const ${target} of __iter(${transformExpr(forM[2])})) { __tick();`);
       indentStack.push(indent + 1);
       continue;
     }
@@ -284,10 +284,14 @@ export function runPythonExploit(code, env) {
   // Standard Python 3 builtins
   const builtins = {
     __tick,
+    __iter: x => (Array.isArray(x) ? x : (x && typeof x[Symbol.iterator] === 'function' ? x : Object.keys(x).map(k => (k !== '' && !Number.isNaN(Number(k)) ? Number(k) : k)))),
     __has: (col, item) => (Array.isArray(col) ? col.includes(item) : col instanceof Map ? col.has(item) : Object.prototype.hasOwnProperty.call(col, item)),
-    pow: (a, b, m) => (m === undefined ? Math.pow(a, b) : modPow(a, b, m)),
+    pow: (a, b, m) => (m === undefined ? Math.pow(a, b) : b < 0 ? modPow(modInv(a, m), -b, m) : modPow(a, b, m)),
+    mod_inv: modInv,
     gcd,
     isqrt: n => Math.floor(Math.sqrt(n)),
+    list: arr => Array.from(arr),
+    set: arr => Array.from(new Set(arr)),
     print: (...args) => {
       logs.push(args.map(a => (typeof a === 'object' && a !== null ? JSON.stringify(a) : String(a))).join(' '));
     },

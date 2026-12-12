@@ -1719,3 +1719,88 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
   font-family: var(--mono);
   color: var(--cyan);
 }
+
+/* ============================================================================
+   TAXONOMY FILTERS, 3-STAR MASTERY & PREREQ TAGS IN OPS HUB
+============================================================================ */
+.ops-top-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 10px;
+}
+
+.rec-banner {
+  border-color: rgba(0, 240, 255, 0.45);
+  background: linear-gradient(120deg, rgba(0, 240, 255, 0.11), rgba(16, 185, 129, 0.06));
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.filter-pill {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-dim);
+  background: rgba(12, 22, 38, 0.75);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.filter-pill:hover { border-color: var(--cyan); color: var(--text); }
+.filter-pill.active {
+  border-color: var(--pill-col, var(--cyan));
+  background: rgba(0, 240, 255, 0.14);
+  color: var(--pill-col, var(--cyan));
+}
+
+.star-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--amber);
+  letter-spacing: 0.05em;
+}
+.star-badge.gold {
+  color: var(--emerald);
+  text-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+}
+
+.rec-tag {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--cyan);
+  color: #03101a;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+.req-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.req-tag {
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 176, 32, 0.35);
+  color: var(--amber);
+}
+.req-tag.met {
+  border-color: rgba(16, 185, 129, 0.4);
+  color: var(--emerald);
+}
+
+@media (max-width: 720px) {
+  .ops-top-grid { grid-template-columns: 1fr; }
+}
