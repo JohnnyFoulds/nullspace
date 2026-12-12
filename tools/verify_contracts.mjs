@@ -8,7 +8,8 @@ import {
   scoreSpeck2Candidates,
   SPECK4_BIT_PROBS,
   computeChannelBayesLLR,
-  walshXorConvolve
+  walshXorConvolve,
+  parity4
 } from '../web/js/crypto.js';
 import { runPythonExploit } from '../web/js/pythonRunner.js';
 
@@ -110,7 +111,46 @@ assert.equal(r7.ok, true, `OP-07 failed: ${r7.error}`);
 assert.equal(walshSubmitted, c7.secretKey);
 console.log('✓ OP-07 Black Vault (Seed 79500 FWHT):', r7.logs.join(' | '));
 
-// 8. Daily Zero-Day Bounty
+// 8. OP-08 Linear Echo (Matsui Linear Cryptanalysis)
+const c8 = CONTRACTS.linear.data;
+let linSub = null;
+const r8 = runPythonExploit(CONTRACTS.linear.starterPython, {
+  sbox: [...c8.sbox],
+  samples: c8.samples.map(p => [...p]),
+  oracle: { submit: (a, b, kp) => { linSub = { a, b, kp }; } }
+});
+assert.equal(r8.ok, true, `OP-08 failed: ${r8.error}`);
+assert.ok(Math.abs(c8.lat[linSub.a][linSub.b]) >= 6, 'LAT bias must be >= 6/16');
+assert.equal(linSub.kp, parity4(linSub.a & c8.kIn) ^ parity4(linSub.b & c8.kOut));
+console.log('✓ OP-08 Linear Echo (Matsui LAT):', r8.logs.join(' | '));
+
+// 9. OP-09 Power Pulse (CHES Correlation Power Analysis)
+const c9 = CONTRACTS.cpa.data;
+let cpaSub = null;
+const r9 = runPythonExploit(CONTRACTS.cpa.starterPython, {
+  plaintexts: [...c9.plaintexts],
+  traces: [...c9.traces],
+  sbox: [...c9.sbox],
+  oracle: { submit: k => { cpaSub = k & 0x3f; } }
+});
+assert.equal(r9.ok, true, `OP-09 failed: ${r9.error}`);
+assert.equal(cpaSub, c9.secretKey);
+console.log('✓ OP-09 Power Pulse (CHES CPA):', r9.logs.join(' | '));
+
+// 10. OP-10 Sheared Lattice (Lagrange-Gauss / LLL Basis Reduction)
+const c10 = CONTRACTS.lattice.data;
+let latSub = null;
+const r10 = runPythonExploit(CONTRACTS.lattice.starterPython, {
+  b1: [...c10.initialB1],
+  b2: [...c10.initialB2],
+  oracle: { submit: (v1, v2) => { latSub = { v1, v2 }; } }
+});
+assert.equal(r10.ok, true, `OP-10 failed: ${r10.error}`);
+assert.equal(Math.abs(latSub.v1[0] * latSub.v2[1] - latSub.v1[1] * latSub.v2[0]), 1);
+assert.ok(Math.hypot(latSub.v1[0], latSub.v1[1]) <= 1.01);
+console.log('✓ OP-10 Sheared Lattice (LLL/Gauss): reduced to', JSON.stringify(latSub.v1), JSON.stringify(latSub.v2));
+
+// 11. Daily Zero-Day Bounty
 const daily = buildDailyContract('2026-12-12');
 let dailySubmitted = null;
 const rd = runPythonExploit(daily.starterPython, {
@@ -124,4 +164,4 @@ assert.equal(rd.ok, true, `Daily failed: ${rd.error}`);
 assert.equal(dailySubmitted, daily.data.secretKey);
 console.log('✓ DAILY Zero-Day Bounty (2026-12-12):', rd.logs.join(' | '));
 
-console.log('\nALL 7 CAMPAIGN CONTRACTS + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
+console.log('\nALL 10 CAMPAIGN CONTRACTS + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');

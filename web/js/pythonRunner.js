@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -205,14 +205,18 @@ function transpilePython(src) {
       continue;
     }
 
-    // Tuple unpacking: a, b = expr
+    // Tuple unpacking: a, b = expr (supports mixed already-declared + brand-new vars!)
     const tupleM = line.match(/^([a-zA-Z_]\w*\s*,\s*[a-zA-Z_]\w*(?:\s*,\s*[a-zA-Z_]\w*)*)\s*=\s*(.+)$/);
     if (tupleM && !line.includes('==')) {
       const vars = tupleM[1].split(',').map(v => v.trim());
       const newVars = vars.filter(v => !declaredVars.has(v));
       newVars.forEach(v => declaredVars.add(v));
-      const decl = newVars.length === vars.length ? 'let ' : '';
-      out.push(`__tick(); ${decl}[${vars.join(', ')}] = ${transformExpr(tupleM[2])};`);
+      if (newVars.length === vars.length) {
+        out.push(`__tick(); let [${vars.join(', ')}] = ${transformExpr(tupleM[2])};`);
+      } else {
+        const preDecl = newVars.length ? `let ${newVars.join(', ')}; ` : '';
+        out.push(`__tick(); ${preDecl}[${vars.join(', ')}] = ${transformExpr(tupleM[2])};`);
+      }
       continue;
     }
 
@@ -310,6 +314,13 @@ export function runPythonExploit(code, env) {
     peel_half_transparent: peelHalfTransparentDiff,
     fwht,
     walsh_xor_convolve: walshXorConvolve,
+    parity4,
+    hamming_weight: hammingWeight,
+    pearson_corr: pearsonCorr,
+    gauss_step: (b1, b2) => {
+      const r = gaussReduceStep(b1, b2);
+      return [r.b1, r.b2, r.mu];
+    },
     ...env
   };
 

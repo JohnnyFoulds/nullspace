@@ -23,6 +23,9 @@ make test
 | **OP-05** | **Noisy Trail** | Real 2-round **Speck32/64** differential key recovery & wrong-key landscape | 32-Tower 3D Likelihood Skyline |
 | **OP-06** | **Bayes Mirror** | Real 4-round **Speck32/64** half-transparent last-round Bayes LLR distinguisher | 16-Satellite Polarizing Signal Sphere |
 | **OP-07** | **Black Vault // 79500** | Exact 256-key **Fast Walsh–Hadamard Transform (FWHT)** XOR-convolution (`O(N log N)`) | 16×16 Instanced 3D Spectral Terrain |
+| **OP-08** | **Linear Echo** | **Matsui Linear Cryptanalysis** — 16×16 Linear Approximation Table (LAT) & key parity | 16×16 3D LAT Resonance Matrix |
+| **OP-09** | **Power Pulse** | **CHES Correlation Power Analysis (CPA)** — Hamming Weight & Pearson sonar | 3D Power-Trace Waterfall + 64-Key Sonar |
+| **OP-10** | **Sheared Lattice** | **Lagrange–Gauss / LLL Lattice Basis Reduction** (Fibonacci shear → 90° SVP) | 3D Sheared Holographic Crystal Lattice |
 | **DAILY** | **Zero-Day Bounty** | Date-seeded real Speck32/64 bounty + shareable Breach Receipt | Seeded Speck32/64 Core |
 
 ## Layout

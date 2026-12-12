@@ -437,7 +437,7 @@ body::after {
 .hud-tl {
   top: 10px;
   left: 12px;
-  max-width: 72%;
+  max-width: 56%;
 }
 
 .hud-tr {

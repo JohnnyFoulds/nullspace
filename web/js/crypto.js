@@ -360,4 +360,146 @@ export function generateDailyBounty(dateStr) {
   };
 }
 
+// ============================================================================
+// PILLAR I TWIN: MATSUI LINEAR CRYPTANALYSIS (OP-08 LINEAR ECHO)
+// ============================================================================
+// Real 4-bit permutation S-box with a crisp, strong linear bias for discovery
+export const LINEAR_SBOX = [0x6, 0x4, 0xc, 0x5, 0x0, 0x7, 0x2, 0xe, 0x1, 0xf, 0x3, 0xd, 0x8, 0xa, 0x9, 0xb];
+
+export function parity4(n) {
+  let x = n & 0xf;
+  x ^= x >>> 2;
+  x ^= x >>> 1;
+  return x & 1;
+}
+
+/**
+ * Computes exact 16x16 Linear Approximation Table (LAT):
+ *   LAT[a][b] = #{x in 0..15 : parity(a & x) == parity(b & S[x])} - 8
+ * Non-zero entries measure exact linear bias ε = LAT[a][b] / 16.
+ */
+export function computeLAT(sbox = LINEAR_SBOX) {
+  const lat = Array.from({ length: 16 }, () => new Array(16).fill(0));
+  for (let a = 0; a < 16; a++) {
+    for (let b = 0; b < 16; b++) {
+      let matches = 0;
+      for (let x = 0; x < 16; x++) {
+        if (parity4(a & x) === parity4(b & sbox[x])) matches++;
+      }
+      lat[a][b] = matches - 8;
+    }
+  }
+  return lat;
+}
+
+/**
+ * Generates 128 known plaintext/ciphertext 4-bit pairs for y = S(x XOR k_in) XOR k_out
+ * where k_in = 0xB, k_out = 0x5 (so for mask (a, b), parity(a&x) ^ parity(b&y) == parity(a&k_in) ^ parity(b&k_out)).
+ */
+export function generateLinearSamples(kIn = 0xb, kOut = 0x5, count = 128, seed = 1993) {
+  const rng = mulberry32(seed);
+  const samples = [];
+  for (let i = 0; i < count; i++) {
+    const x = rng() & 0xf;
+    const y = (LINEAR_SBOX[x ^ (kIn & 0xf)] ^ (kOut & 0xf)) & 0xf;
+    samples.push([x, y]);
+  }
+  return samples;
+}
+
+// ============================================================================
+// PILLAR IV: CORRELATION POWER ANALYSIS / CPA SIDE-CHANNEL (OP-09 POWER PULSE)
+// ============================================================================
+// Real AES-style 6-bit S-box (64 entries, bijection) for fast browser & Python CPA
+export const CPA_SBOX = Array.from({ length: 64 }, (_, i) => ((i * 29 + 17) ^ ((i << 2) & 0x3f) ^ (i >>> 3)) & 0x3f);
+
+export function hammingWeight(n) {
+  let x = n >>> 0;
+  let c = 0;
+  while (x) {
+    c += x & 1;
+    x >>>= 1;
+  }
+  return c;
+}
+
+/**
+ * Generates `traceCount` realistic hardware power traces:
+ *   power[i] = 2.4 * HW(CPA_SBOX[pt[i] ^ secretKey]) + baseline + Gaussian-like noise.
+ * Returns { secretKey, plaintexts, traces, sampleWaveforms }.
+ */
+export function generateCPATraces(secretKey = 0x2b, traceCount = 48, seed = 2004) {
+  const rng = mulberry32(seed);
+  const plaintexts = [];
+  const traces = [];
+  for (let i = 0; i < traceCount; i++) {
+    const pt = rng() & 0x3f;
+    const hw = hammingWeight(CPA_SBOX[pt ^ (secretKey & 0x3f)]);
+    // Sum of 4 uniforms -> clean bell-shaped realistic electronic noise
+    const noise = (((rng() & 0xff) + (rng() & 0xff) + (rng() & 0xff) + (rng() & 0xff)) / 510 - 1) * 1.45;
+    const power = Number((12.0 + hw * 2.4 + noise).toFixed(3));
+    plaintexts.push(pt);
+    traces.push(power);
+  }
+  return { secretKey, plaintexts, traces };
+}
+
+/**
+ * Exact Pearson correlation coefficient r(X, Y) in [-1, 1].
+ */
+export function pearsonCorr(xs, ys) {
+  const n = xs.length;
+  let mx = 0, my = 0;
+  for (let i = 0; i < n; i++) { mx += xs[i]; my += ys[i]; }
+  mx /= n; my /= n;
+  let num = 0, dx2 = 0, dy2 = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = xs[i] - mx;
+    const dy = ys[i] - my;
+    num += dx * dy;
+    dx2 += dx * dx;
+    dy2 += dy * dy;
+  }
+  const den = Math.sqrt(dx2 * dy2);
+  return den === 0 ? 0 : num / den;
+}
+
+export function scoreCPACandidates(plaintexts, traces) {
+  const corrs = new Array(64).fill(0);
+  for (let kg = 0; kg < 64; kg++) {
+    const hws = plaintexts.map(pt => hammingWeight(CPA_SBOX[pt ^ kg]));
+    corrs[kg] = pearsonCorr(hws, traces);
+  }
+  return corrs;
+}
+
+// ============================================================================
+// PILLAR III: LAGRANGE-GAUSS / LLL LATTICE BASIS REDUCTION (OP-10 SHEARED LATTICE)
+// ============================================================================
+export function latticeNorm2(v) { return v[0] * v[0] + v[1] * v[1]; }
+export function latticeDot(u, v) { return u[0] * v[0] + u[1] * v[1]; }
+export function latticeAngleDeg(u, v) {
+  const den = Math.sqrt(latticeNorm2(u)) * Math.sqrt(latticeNorm2(v));
+  if (den === 0) return 0;
+  const c = Math.abs(latticeDot(u, v)) / den;
+  return (Math.acos(Math.min(1, Math.max(-1, c))) * 180) / Math.PI;
+}
+
+/**
+ * Performs ONE exact Lagrange-Gauss / 2D-LLL basis reduction step.
+ * Returns { b1, b2, mu, reduced }.
+ */
+export function gaussReduceStep(v1, v2) {
+  let b1 = [...v1];
+  let b2 = [...v2];
+  if (latticeNorm2(b2) < latticeNorm2(b1)) [b1, b2] = [b2, b1];
+  const mu = Math.round(latticeDot(b1, b2) / latticeNorm2(b1));
+  if (mu === 0) return { b1, b2, mu: 0, reduced: true };
+  b2 = [b2[0] - mu * b1[0], b2[1] - mu * b1[1]];
+  if (latticeNorm2(b2) < latticeNorm2(b1)) [b1, b2] = [b2, b1];
+  const nextMu = Math.round(latticeDot(b1, b2) / latticeNorm2(b1));
+  return { b1, b2, mu, reduced: nextMu === 0 };
+}
+
+
 

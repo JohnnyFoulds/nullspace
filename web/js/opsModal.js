@@ -60,9 +60,10 @@ export class OpsMapModal {
 
   render(state, dailyContract) {
     const solvedCount = CONTRACT_ORDER.filter(id => state.solved[id]).length;
+    const total = CONTRACT_ORDER.length;
     const rank = getOperativeRank(solvedCount);
     this.overlay.querySelector('#opsRankHeader').textContent =
-      `CLEARANCE: ${rank.badge} ${rank.title} · ${solvedCount}/7 VAULTS BREACHED`;
+      `CLEARANCE: ${rank.badge} ${rank.title} · ${solvedCount}/${total} VAULTS BREACHED`;
 
     const modulesHtml = CONTRACT_ORDER.map(id => {
       const c = CONTRACTS[id];
@@ -120,7 +121,7 @@ export class OpsMapModal {
       </section>
 
       <section class="rig-bar">
-        <div class="mono-dim" style="margin-bottom:6px;">INSTALLED CYBERDECK HARDWARE MODULES (${solvedCount}/7):</div>
+        <div class="mono-dim" style="margin-bottom:6px;">INSTALLED CYBERDECK HARDWARE MODULES (${solvedCount}/${total}):</div>
         <div class="rig-chips">${modulesHtml}</div>
       </section>
 
@@ -148,7 +149,7 @@ export class OpsMapModal {
     if (copyBtn) {
       copyBtn.addEventListener('click', e => {
         e.stopPropagation();
-        const receipt = `NULLSPACE // DAILY ZERO-DAY ${dailyContract.data.dateStr} | SEED ${dailyContract.data.seedHex} | KEY RECOVERED | OPS: ${dScore?.ops ?? 3} | CLEARANCE: ${solvedCount}/7 (${rank.title})`;
+        const receipt = `NULLSPACE // DAILY ZERO-DAY ${dailyContract.data.dateStr} | SEED ${dailyContract.data.seedHex} | KEY RECOVERED | OPS: ${dScore?.ops ?? 3} | CLEARANCE: ${solvedCount}/${total} (${rank.title})`;
         navigator.clipboard?.writeText(receipt).catch(() => {});
         copyBtn.textContent = 'RECEIPT COPIED ✓';
         this.audio?.playClick(880, 0.14);

@@ -13,6 +13,10 @@ import {
   computeChannelBayesLLR,
   fwht,
   walshXorConvolve,
+  parity4,
+  scoreCPACandidates,
+  gaussReduceStep,
+  latticeAngleDeg,
   hex2,
   hex4,
   bin8
@@ -29,9 +33,9 @@ function getContract(id) {
 }
 
 function loadSavedClearance() {
-  const base = { xor: false, stream: false, carry: false, speck: false, trail: false, bayes: false, walsh: false, daily: false };
+  const base = { xor: false, stream: false, carry: false, speck: false, trail: false, bayes: false, walsh: false, linear: false, cpa: false, lattice: false, daily: false };
   try {
-    const raw = localStorage.getItem('nullspace_solved_v2');
+    const raw = localStorage.getItem('nullspace_solved_v3');
     if (raw) return { ...base, ...JSON.parse(raw) };
   } catch {}
   return base;
@@ -55,6 +59,9 @@ const appState = {
   trail: { pairCount: 0, scores: new Array(32).fill(0), selectedIdx: null },
   bayes: { activeCh: 0, tags: [null, null, null, null, null, null] },
   walsh: { stage: 0, scores: null, fProd: null, peakKey: null },
+  linear: { selA: 1, selB: 1 },
+  cpa: { scanned: false, corrs: new Array(64).fill(0), peakKey: null },
+  lattice: { b1: [...CONTRACTS.lattice.data.initialB1], b2: [...CONTRACTS.lattice.data.initialB2], steps: 0 },
 
   pythonBuffers: {
     xor: CONTRACTS.xor.starterPython,
@@ -64,6 +71,9 @@ const appState = {
     trail: CONTRACTS.trail.starterPython,
     bayes: CONTRACTS.bayes.starterPython,
     walsh: CONTRACTS.walsh.starterPython,
+    linear: CONTRACTS.linear.starterPython,
+    cpa: CONTRACTS.cpa.starterPython,
+    lattice: CONTRACTS.lattice.starterPython,
     daily: DAILY_CONTRACT.starterPython
   }
 };
@@ -121,7 +131,7 @@ function logTerminal(lines, clear = false) {
 
 function saveClearance() {
   try {
-    localStorage.setItem('nullspace_solved_v2', JSON.stringify(appState.solved));
+    localStorage.setItem('nullspace_solved_v3', JSON.stringify(appState.solved));
   } catch {}
 }
 
@@ -265,6 +275,16 @@ function getCurrentClarity() {
   if (id === 'walsh') {
     return appState.walsh.stage === 2 ? 0.92 : appState.walsh.stage === 1 ? 0.55 : 0.15;
   }
+  if (id === 'linear') {
+    const bias = Math.abs(CONTRACTS.linear.data.lat[appState.linear.selA][appState.linear.selB]);
+    return Math.min(0.92, (bias / 6) * 0.9);
+  }
+  if (id === 'cpa') {
+    return appState.cpa.scanned ? 0.92 : 0.15;
+  }
+  if (id === 'lattice') {
+    return Math.min(0.95, latticeAngleDeg(appState.lattice.b1, appState.lattice.b2) / 90);
+  }
   return 0;
 }
 
@@ -285,9 +305,10 @@ function syncVisuals() {
   $('breachBanner').classList.toggle('hidden', !breached);
 
   const solvedCount = CONTRACT_ORDER.filter(cid => appState.solved[cid]).length;
+  const totalCount = CONTRACT_ORDER.length;
   const rank = getOperativeRank(solvedCount);
   const badge = $('statusBadge');
-  badge.textContent = breached ? `[BREACHED · ${solvedCount}/7]` : `[${rank.badge} · ${solvedCount}/7]`;
+  badge.textContent = breached ? `[BREACHED · ${solvedCount}/${totalCount}]` : `[${rank.badge} · ${solvedCount}/${totalCount}]`;
   badge.classList.toggle('breached', breached);
   $('oscMeta').textContent = breached ? 'FREQ: D-MIN9 LOCKED · SIGNAL PURE' : `FREQ: D-PHRYGIAN · CLARITY ${pct}%`;
 
@@ -322,6 +343,12 @@ function syncVisuals() {
       ? appState.walsh.fProd
       : c.data.H;
     scene3d.updateWalshVisuals(appState.walsh.stage, vals, appState.walsh.peakKey ?? c.data.secretKey, breached);
+  } else if (id === 'linear') {
+    scene3d.updateLinearVisuals(c.data.lat, appState.linear.selA, appState.linear.selB, breached);
+  } else if (id === 'cpa') {
+    scene3d.updateCpaVisuals(appState.cpa.corrs, appState.cpa.scanned, appState.cpa.peakKey, breached);
+  } else if (id === 'lattice') {
+    scene3d.updateLatticeVisuals(appState.lattice.b1, appState.lattice.b2, latticeAngleDeg(appState.lattice.b1, appState.lattice.b2), breached);
   }
 }
 
@@ -693,14 +720,14 @@ function renderProbeDock() {
           <button class="btn-amber-sm" id="btnWalsh1">1. FWHT(H) ⊙ FWHT(T)</button>
           <button class="btn-amber-sm" id="btnWalsh2">2. INVERSE FWHT</button>
         </div>
-        <button class="btn-primary-sm" id="btnWalshLock">${breached ? 'OPEN OPS MAP ◈' : 'LOCK KEY 0xB3'}</button>
+        <button class="btn-primary-sm" id="btnWalshLock">${breached ? 'NEXT: LINEAR LAT ▸' : 'LOCK KEY 0xB3'}</button>
       </div>
     `;
     $('btnWalsh0').addEventListener('click', () => advanceWalshStage(0));
     $('btnWalsh1').addEventListener('click', () => advanceWalshStage(1));
     $('btnWalsh2').addEventListener('click', () => advanceWalshStage(2));
     $('btnWalshLock').addEventListener('click', () => {
-      if (breached) { opsModal.open(appState, DAILY_CONTRACT); return; }
+      if (breached) { switchContract('linear'); return; }
       if (appState.walsh.stage < 2 || appState.walsh.peakKey === null) {
         audio.playSpark(2);
         logTerminal('> Run Stage 1 (FWHT) and Stage 2 (Inverse FWHT) to erupt the hidden key spire first!');
@@ -710,10 +737,129 @@ function renderProbeDock() {
         markBreached('walsh', { queries: 1400, ops: 512, lines: 12 });
         logTerminal([
           `> BLACK VAULT // SEED 79500 KEY ${hex2(c.data.secretKey)} LOCKED (Master word 0x5CB3)!`,
-          `> [NULLSPACE ARCHITECT CLEARANCE ACHIEVED]`
+          `> [BLACK VAULT BREACHED — ACADEMIC CORPUS TRACK UNLOCKED]`
         ]);
         renderAll();
       }
+    });
+  } else if (id === 'linear') {
+    const a = appState.linear.selA, b = appState.linear.selB;
+    const bias = c.data.lat[a][b];
+    const isPeak = Math.abs(bias) >= 6;
+    dock.innerHTML = `
+      <div class="decoded-strip">
+        <label style="display:flex;align-items:center;gap:6px;">α=<strong>0x${a.toString(16).toUpperCase()}</strong><input type="range" min="1" max="15" value="${a}" id="rngLinA" style="width:76px;accent-color:var(--cyan)"/></label>
+        <label style="display:flex;align-items:center;gap:6px;">β=<strong>0x${b.toString(16).toUpperCase()}</strong><input type="range" min="1" max="15" value="${b}" id="rngLinB" style="width:76px;accent-color:var(--amber)"/></label>
+        <span style="color:${isPeak ? 'var(--emerald)' : 'var(--amber)'};font-weight:800;">BIAS: ${bias >= 0 ? '+' : ''}${bias}/16</span>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnLinScan">⚡ AUTO-SCAN PEAK LAT</button>
+          <button class="btn-ghost-sm" id="btnLinPy">PYTHON 3 ▸</button>
+        </div>
+        <button class="btn-primary-sm" id="btnLinLock">${breached ? 'NEXT: CPA POWER ▸' : 'EXTRACT KEY PARITY'}</button>
+      </div>
+    `;
+    $('rngLinA').addEventListener('input', e => { appState.linear.selA = Number(e.target.value); audio.playClick(340 + appState.linear.selA * 24, 0.06); renderAll(); });
+    $('rngLinB').addEventListener('input', e => { appState.linear.selB = Number(e.target.value); audio.playClick(340 + appState.linear.selB * 24, 0.06); renderAll(); });
+    $('btnLinScan').addEventListener('click', () => {
+      appState.linear.selA = c.data.bestA; appState.linear.selB = c.data.bestB;
+      audio.playClick(740, 0.16);
+      logTerminal(`> Peak Linear Mask isolated: (α=0x3, β=0x7) -> LAT = +6/16 (87.5% linear correlation!)`);
+      renderAll();
+    });
+    $('btnLinPy').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); });
+    $('btnLinLock').addEventListener('click', () => {
+      if (breached) { switchContract('cpa'); return; }
+      if (Math.abs(bias) >= 6) {
+        const kp = parity4(a & c.data.kIn) ^ parity4(b & c.data.kOut);
+        markBreached('linear', { queries: 128, ops: 256, lines: 20 });
+        logTerminal([`> Matsui Alg 1 over 128 known pairs on (0x${a.toString(16)}, 0x${b.toString(16)}) -> key parity = ${kp}`, `> [LINEAR ECHO BREACHED]`]);
+        renderAll();
+      } else {
+        audio.playSpark(2);
+        logTerminal(`> Bias ${bias}/16 too weak! Sweep α, β or hit AUTO-SCAN PEAK LAT to find a ±6/16 spike.`);
+      }
+    });
+  } else if (id === 'cpa') {
+    const pk = appState.cpa.peakKey;
+    const peakR = pk !== null ? appState.cpa.corrs[pk].toFixed(3) : '—';
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">POWER TRACES</div><div class="speck-v">48 CAPTURED</div></div>
+        <div class="speck-cell"><div class="speck-k">PEAK CORR |r|</div><div class="speck-v">${peakR}</div></div>
+        <div class="speck-cell"><div class="speck-k">LEAKAGE MODEL</div><div class="speck-v">HW(SBox(pt^k))</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">HARDWARE KEY</div><div class="speck-v">${breached ? hex2(c.data.secretKey) : pk !== null ? hex2(pk) : 'STATIC'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <button class="btn-amber-sm" id="btnCpaScan">⚡ RUN PEARSON CORRELATION (64 KEYS)</button>
+        <button class="btn-primary-sm" id="btnCpaLock">${breached ? 'NEXT: LATTICE LLL ▸' : 'LOCK HARDWARE KEY'}</button>
+      </div>
+    `;
+    $('btnCpaScan').addEventListener('click', () => {
+      appState.cpa.corrs = scoreCPACandidates(c.data.plaintexts, c.data.traces);
+      appState.cpa.scanned = true;
+      let bestK = 0;
+      for (let k = 1; k < 64; k++) if (Math.abs(appState.cpa.corrs[k]) > Math.abs(appState.cpa.corrs[bestK])) bestK = k;
+      appState.cpa.peakKey = bestK;
+      audio.playClick(820, 0.2);
+      osc.setState(0.92, 0.9);
+      logTerminal([`> Correlated 48 hardware power traces against HW(SBox(pt ^ k)) across 64 keys`, `> Massive sonar spike at k = ${hex2(bestK)} (Pearson r = ${appState.cpa.corrs[bestK].toFixed(3)})!`]);
+      renderAll();
+    });
+    $('btnCpaLock').addEventListener('click', () => {
+      if (breached) { switchContract('lattice'); return; }
+      if (!appState.cpa.scanned) { audio.playSpark(2); logTerminal('> Run Pearson Correlation first to spike the true hardware key!'); return; }
+      if (appState.cpa.peakKey === c.data.secretKey) {
+        markBreached('cpa', { queries: 48, ops: 3072, lines: 10 });
+        logTerminal([`> Smartcard key ${hex2(c.data.secretKey)} verified (r = ${appState.cpa.corrs[c.data.secretKey].toFixed(3)})!`, `> [CHES SIDE-CHANNEL VAULT BREACHED]`]);
+        renderAll();
+      }
+    });
+  } else if (id === 'lattice') {
+    const { b1, b2, steps } = appState.lattice;
+    const ang = latticeAngleDeg(b1, b2);
+    const norm1 = Math.hypot(b1[0], b1[1]);
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">BASIS b₁</div><div class="speck-v">(${b1[0]}, ${b1[1]})</div></div>
+        <div class="speck-cell"><div class="speck-k">BASIS b₂</div><div class="speck-v">(${b2[0]}, ${b2[1]})</div></div>
+        <div class="speck-cell"><div class="speck-k">ANGLE (GOAL 90°)</div><div class="speck-v">${ang.toFixed(1)}°</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">SHORTEST ‖b₁‖</div><div class="speck-v">${norm1.toFixed(1)} (${steps} st)</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnLatStep">⚡ STEP LLL / GAUSS REDUCE</button>
+          <button class="btn-ghost-sm" id="btnLatReset">RESET (89,55)</button>
+        </div>
+        <button class="btn-primary-sm" id="btnLatDone">${breached ? 'OPS MAP (10/10) ◈' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnLatStep').addEventListener('click', () => {
+      const res = gaussReduceStep(appState.lattice.b1, appState.lattice.b2);
+      appState.lattice.b1 = res.b1;
+      appState.lattice.b2 = res.b2;
+      appState.lattice.steps++;
+      audio.playClick(380 + appState.lattice.steps * 75, 0.14);
+      osc.setState(getCurrentClarity(), 0.65);
+      logTerminal(`> Step ${appState.lattice.steps}: μ=${res.mu} -> b₁=(${res.b1[0]}, ${res.b1[1]}), b₂=(${res.b2[0]}, ${res.b2[1]}) | angle=${latticeAngleDeg(res.b1, res.b2).toFixed(1)}°`);
+      if (res.reduced) {
+        markBreached('lattice', { queries: appState.lattice.steps, ops: appState.lattice.steps * 4, lines: 9 });
+        logTerminal(`> [LLL BASIS REDUCED TO 90.0°] Shortest orthogonal unit basis unlocked!`);
+      }
+      renderAll();
+    });
+    $('btnLatReset').addEventListener('click', () => {
+      appState.lattice.b1 = [...c.data.initialB1];
+      appState.lattice.b2 = [...c.data.initialB2];
+      appState.lattice.steps = 0;
+      appState.solved.lattice = false;
+      audio.playClick(240, 0.08);
+      renderAll();
+    });
+    $('btnLatDone').addEventListener('click', () => {
+      if (breached) opsModal.open(appState, DAILY_CONTRACT);
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
     });
   }
 }
@@ -785,6 +931,29 @@ function renderPatchbay() {
       { title: 'INVERSE_FWHT_CONV', meta: st >= 2 ? 'Bit-exact S[0..255] ✓' : 'O(N log N) convolution', state: st >= 2 ? 'locked' : '' },
       { title: 'SEED_79500_LOCK', meta: breached ? 'KEY 0xB3 BREACHED ✓' : 'Awaiting apex spire', state: breached ? 'locked' : '' }
     ];
+  } else if (id === 'linear') {
+    const a = appState.linear.selA, b = appState.linear.selB, bias = c.data.lat[a][b];
+    nodes = [
+      { title: 'PASSIVE_PLAINTEXTS', meta: '128 known pairs (x, y)', state: 'active' },
+      { title: 'LAT_MASK_SCAN', meta: `(0x${a.toString(16).toUpperCase()}, 0x${b.toString(16).toUpperCase()}) -> ${bias >= 0 ? '+' : ''}${bias}/16`, state: Math.abs(bias) >= 6 ? 'locked' : 'active' },
+      { title: 'MATSUI_ALG_1', meta: 'Count ⟨α,x⟩ ⊕ ⟨β,y⟩', state: breached ? 'locked' : '' },
+      { title: 'KEY_PARITY_LOCK', meta: breached ? 'PARITY VERIFIED ✓' : 'Requires |bias| = 6', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'cpa') {
+    nodes = [
+      { title: 'OSCILLOSCOPE_DUMP', meta: '48 voltage traces', state: 'active' },
+      { title: 'HAMMING_WEIGHT_MODEL', meta: 'HW(SBox(pt ^ k*))', state: appState.cpa.scanned ? 'locked' : 'active' },
+      { title: 'PEARSON_CORRELATOR', meta: appState.cpa.peakKey !== null ? `r = ${appState.cpa.corrs[appState.cpa.peakKey].toFixed(3)}` : 'Scan 64 candidates', state: appState.cpa.scanned ? 'locked' : '' },
+      { title: 'ENCLAVE_KEY_LOCK', meta: breached ? 'KEY 0x2B EXTRACTED ✓' : 'Awaiting sonar peak', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'lattice') {
+    const ang = latticeAngleDeg(appState.lattice.b1, appState.lattice.b2);
+    nodes = [
+      { title: 'SHEARED_PUBLIC_BASIS', meta: 'b₁=(89,55), b₂=(144,89)', state: 'active' },
+      { title: 'GRAM_SCHMIDT_PROJ', meta: 'μ = round(⟨b₁,b₂⟩ / ‖b₁‖²)', state: appState.lattice.steps > 0 ? 'locked' : 'active' },
+      { title: 'SIZE_REDUCE_SWAP', meta: `Angle: ${ang.toFixed(1)}°`, state: ang > 85 ? 'locked' : '' },
+      { title: 'SHORTEST_VECTOR_SVP', meta: breached ? '‖b₁‖ = 1.0 (90.0°) ✓' : 'Collapse shear to 90°', state: breached ? 'locked' : '' }
+    ];
   }
 
   host.innerHTML = `<div class="pb-flow">${nodes.map((n, idx) => `
@@ -815,6 +984,11 @@ function renderPatchbay() {
       else if (id === 'walsh' && idx === 1) advanceWalshStage(1);
       else if (id === 'walsh' && idx === 2) advanceWalshStage(2);
       else if (id === 'walsh' && idx === 3) $('btnWalshLock')?.click();
+      else if (id === 'linear' && idx === 1) $('btnLinScan')?.click();
+      else if (id === 'linear' && idx >= 2) $('btnLinLock')?.click();
+      else if (id === 'cpa' && idx <= 2) $('btnCpaScan')?.click();
+      else if (id === 'cpa' && idx === 3) $('btnCpaLock')?.click();
+      else if (id === 'lattice' && idx >= 1) $('btnLatStep')?.click();
     });
   });
 }
@@ -1026,6 +1200,54 @@ function executePython() {
         }
       }
     };
+  } else if (id === 'linear') {
+    env = {
+      sbox: [...c.data.sbox],
+      samples: c.data.samples.map(p => [...p]),
+      oracle: {
+        submit: (a, b, kp) => {
+          oracleQueries = 128;
+          appState.linear.selA = a & 0xf;
+          appState.linear.selB = b & 0xf;
+          const bias = c.data.lat[a & 0xf][b & 0xf];
+          const trueKp = parity4(a & c.data.kIn) ^ parity4(b & c.data.kOut);
+          submittedValue = `(${hex2(a)}, ${hex2(b)}, parity=${kp})`;
+          if (Math.abs(bias) >= 6 && kp === trueKp) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'cpa') {
+    env = {
+      plaintexts: [...c.data.plaintexts],
+      traces: [...c.data.traces],
+      sbox: [...c.data.sbox],
+      oracle: {
+        submit: k => {
+          oracleQueries = 48;
+          submittedValue = k & 0x3f;
+          appState.cpa.corrs = scoreCPACandidates(c.data.plaintexts, c.data.traces);
+          appState.cpa.scanned = true;
+          appState.cpa.peakKey = submittedValue;
+          if (submittedValue === c.data.secretKey) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'lattice') {
+    env = {
+      b1: [...c.data.initialB1],
+      b2: [...c.data.initialB2],
+      oracle: {
+        submit: (v1, v2) => {
+          oracleQueries = 6;
+          appState.lattice.b1 = [...v1];
+          appState.lattice.b2 = [...v2];
+          submittedValue = `b1=${JSON.stringify(v1)}, b2=${JSON.stringify(v2)}`;
+          const det = Math.abs(v1[0] * v2[1] - v1[1] * v2[0]);
+          const n1 = Math.hypot(v1[0], v1[1]);
+          if (det === 1 && n1 <= 1.01) submittedCorrect = true;
+        }
+      }
+    };
   }
 
   const res = runPythonExploit(code, env);
@@ -1093,7 +1315,7 @@ $('btnCinema').addEventListener('click', () => {
   renderAll();
 });
 $('btnCodex').addEventListener('click', () => {
-  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', speck: 'speck', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh' };
+  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', speck: 'speck', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice' };
   codex.open(topicMap[appState.contractId] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
 });
 $('btnSynth').addEventListener('click', () => {

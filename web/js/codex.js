@@ -1,7 +1,7 @@
 // NULLSPACE // Interactive In-World Cryptanalysis Codex (Wiki + Live Visual Sandboxes)
 // Hyperlinked directly from Field Notes & Rigour preprints without leaving the Cyberdeck.
 
-import { ror16, rol16, speck32Round, addWithCarries, fwht, hex2, hex4, bin8, bin16 } from './crypto.js';
+import { ror16, rol16, speck32Round, addWithCarries, fwht, parity4, LINEAR_SBOX, hammingWeight, gaussReduceStep, latticeAngleDeg, hex2, hex4, bin8, bin16 } from './crypto.js';
 
 export const CODEX_ARTICLES = {
   bits: {
@@ -170,12 +170,63 @@ export const CODEX_ARTICLES = {
     rigour: `
       <p>Under Markov independence, an <code>r</code>-round differential characteristic holds with probability <code>∏ xdp⁺(Δᵢ₋₁ → Δᵢ)</code>. For 14-round Speck32/64, Bayesian key recommendation in the Walsh domain converts score accumulation into fast XOR-convolution, audited alongside 22 kernel-only Lean 4 algebraic proofs.</p>
     `,
-    links: ['carries', 'speck'],
+    links: ['carries', 'speck', 'linear', 'cpa', 'lattice'],
     sandbox: 'multiround'
+  },
+
+  linear: {
+    id: 'linear',
+    tier: 'OPERATIVE',
+    title: 'Matsui Linear Cryptanalysis (LAT)',
+    source: 'PILLAR I · MATSUI (1993) · FSE / ToSC',
+    summary: 'Approximate a nonlinear S-box with a biased XOR parity equation using passive known plaintexts.',
+    intuition: `
+      <p>Pick an input bit-mask <code>α</code> and output mask <code>β</code>. Check how often <code>parity(α &amp; x) == parity(β &amp; S[x])</code> across all 16 inputs.</p>
+      <p>Random noise agrees <code>8/16</code> times (<code>bias = 0</code>). Finding a mask that agrees <code>14/16</code> times (<code>bias = +6/16</code>) lets passive eavesdroppers extract secret key bits without ever choosing a plaintext!</p>
+    `,
+    rigour: `
+      <p>The Linear Approximation Table <code>LAT[α][β] = #{x : ⟨α,x⟩ = ⟨β,S(x)⟩} − 2ⁿ⁻¹</code> is directly proportional to the 2D Walsh–Hadamard spectrum of the S-box coordinate functions. Multi-round linear trails combine biases via Matsui's Piling-Up Lemma: <code>ε = 2^(r−1) ∏ εᵢ</code>.</p>
+    `,
+    links: ['xor', 'walsh', 'speck'],
+    sandbox: 'linear'
+  },
+
+  cpa: {
+    id: 'cpa',
+    tier: 'OPERATIVE',
+    title: 'Correlation Power Analysis (CPA)',
+    source: 'PILLAR IV · BRIER–CLAVIER–OLIVIER (2004) · CHES',
+    summary: 'Break mathematically strong ciphers on real hardware by correlating power traces against Hamming Weight.',
+    intuition: `
+      <p>Microchips consume slightly more power when flipping more bits to <code>1</code>. The number of <code>1</code>-bits in a value is its <strong>Hamming Weight (HW)</strong>.</p>
+      <p>Even if the math is airtight, computing Pearson correlation between measured voltage traces and predicted <code>HW(SBox(pt ^ k))</code> causes the true key byte to spike straight out of noisy static!</p>
+    `,
+    rigour: `
+      <p>Under the Hamming-weight leakage model <code>P = α · HW(S(pt ⊕ k)) + ε</code>, Pearson's sample correlation <code>r(k*)</code> converges to <code>1 / √(1 + σ²_ε / (α² Var(HW)))</code> for the true subkey and <code>0</code> for wrong subkeys, breaking byte-oriented ciphers in <code>O(1)</code> traces.</p>
+    `,
+    links: ['bits', 'bayes'],
+    sandbox: 'cpa'
+  },
+
+  lattice: {
+    id: 'lattice',
+    tier: 'FRONTIER',
+    title: 'Lattices & LLL Basis Reduction',
+    source: 'PILLAR III · LENSTRA–LENSTRA–LOVÁSZ (1982) · PQC',
+    summary: 'Collapse a sheared public basis into short orthogonal needles—the #1 weapon of public-key & post-quantum cryptanalysis.',
+    intuition: `
+      <p>The exact same grid of dots in space can be described by two short perpendicular arrows (easy!) OR two giant nearly-parallel arrows (hard!).</p>
+      <p><strong>Lagrange–Gauss / LLL</strong> repeatedly subtracts integer multiples of the shorter arrow from the longer one until they snap orthogonal—breaking biased ECDSA nonces, partial RSA keys (Coppersmith), and weak post-quantum LWE schemes.</p>
+    `,
+    rigour: `
+      <p>In rank 2, Lagrange–Gauss solves exact SVP in polynomial time. In rank <code>n</code>, LLL (Lovász condition <code>δ = 3/4</code>) finds a vector within <code>2^(n/2) λ₁(Λ)</code> in polynomial time, forming the backbone of Coppersmith's small-roots method and modern BKZ lattice-reduction cryptanalysis.</p>
+    `,
+    links: ['mod', 'walsh', 'multiround'],
+    sandbox: 'lattice'
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'rotate', 'speck', 'bayes', 'walsh', 'multiround'];
+export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'rotate', 'speck', 'linear', 'bayes', 'cpa', 'walsh', 'lattice', 'multiround'];
 
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
@@ -209,6 +260,11 @@ export class CodexController {
       bayesOnes: 18,
       walshH: [1, 0, 5, 1, 0, 2, 1, 0],
       walshT: [3, 0, 1, 0, 0, 0, 0, 0],
+      linA: 3,
+      linB: 7,
+      cpaByte: 0x2b,
+      latB1: [89, 55],
+      latB2: [144, 89],
       frontierRounds: 2
     };
 
@@ -296,6 +352,9 @@ export class CodexController {
     if (id === 'mod' || id === 'carries') return Boolean(s.carry);
     if (id === 'rotate' || id === 'speck') return Boolean(s.speck);
     if (id === 'bayes') return Boolean(s.bayes);
+    if (id === 'linear') return Boolean(s.linear);
+    if (id === 'cpa') return Boolean(s.cpa);
+    if (id === 'lattice') return Boolean(s.lattice);
     if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
     return false;
   }
@@ -756,21 +815,99 @@ export class CodexController {
           this.renderSandbox('walsh', mount);
         });
       });
+    } else if (kind === 'linear') {
+      const a = this.sb.linA, b = this.sb.linB;
+      let matches = 0;
+      for (let x = 0; x < 16; x++) if (parity4(a & x) === parity4(b & LINEAR_SBOX[x])) matches++;
+      const bias = matches - 8;
+      mount.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <label class="cx-slider-row">
+            <span>Input Mask α = <strong style="color:var(--cyan)">0x${a.toString(16).toUpperCase()}</strong></span>
+            <input type="range" min="1" max="15" value="${a}" id="cxLinA" />
+          </label>
+          <label class="cx-slider-row">
+            <span>Output Mask β = <strong style="color:var(--amber)">0x${b.toString(16).toUpperCase()}</strong></span>
+            <input type="range" min="1" max="15" value="${b}" id="cxLinB" />
+          </label>
+        </div>
+        <div class="eq-box" style="margin-top:8px;">
+          LAT[0x${a.toString(16).toUpperCase()}][0x${b.toString(16).toUpperCase()}] =
+          <strong style="color:${Math.abs(bias) >= 6 ? 'var(--emerald)' : 'var(--cyan)'}">${bias >= 0 ? '+' : ''}${bias} / 16</strong>
+          (${matches}/16 agree · ${Math.round((matches / 16) * 100)}%)
+        </div>
+      `;
+      mount.querySelector('#cxLinA').addEventListener('input', e => { this.sb.linA = Number(e.target.value); this.renderSandbox('linear', mount); });
+      mount.querySelector('#cxLinB').addEventListener('input', e => { this.sb.linB = Number(e.target.value); this.renderSandbox('linear', mount); });
+    } else if (kind === 'cpa') {
+      const v = this.sb.cpaByte;
+      const hw = hammingWeight(v);
+      const power = (12 + hw * 2.4).toFixed(1);
+      mount.innerHTML = `
+        <div class="bit-row">
+          ${[7, 6, 5, 4, 3, 2, 1, 0].map(bit => {
+            const on = ((v >>> bit) & 1) === 1;
+            return `<button class="bit-switch ${on ? 'amber' : ''}" data-cpab="${bit}">
+              <span class="bit-val">${on ? '1' : '0'}</span><span class="bit-wt">b${bit}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="eq-box" style="margin-top:8px;">
+          BYTE ${hex2(v)} → HAMMING WEIGHT = <strong style="color:var(--amber)">${hw} / 8 bits</strong> → SIMULATED POWER = <strong style="color:var(--emerald)">${power} mW</strong>
+        </div>
+      `;
+      mount.querySelectorAll('[data-cpab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.sb.cpaByte ^= 1 << Number(btn.dataset.cpab);
+          this.audio?.playClick(340 + hammingWeight(this.sb.cpaByte) * 65, 0.08);
+          this.renderSandbox('cpa', mount);
+        });
+      });
+    } else if (kind === 'lattice') {
+      const b1 = this.sb.latB1, b2 = this.sb.latB2;
+      const ang = latticeAngleDeg(b1, b2).toFixed(1);
+      const norm1 = Math.hypot(b1[0], b1[1]).toFixed(1);
+      mount.innerHTML = `
+        <div class="cx-readout-grid">
+          <div class="cx-stat"><span>VECTOR b₁</span><strong>(${b1[0]}, ${b1[1]})</strong></div>
+          <div class="cx-stat"><span>VECTOR b₂</span><strong style="color:var(--amber)">(${b2[0]}, ${b2[1]})</strong></div>
+          <div class="cx-stat"><span>ANGLE</span><strong style="color:var(--emerald)">${ang}°</strong></div>
+          <div class="cx-stat"><span>SHORTEST ‖b₁‖</span><strong>${norm1}</strong></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn-amber-sm" id="cxLatStep">STEP LLL / GAUSS REDUCE</button>
+          <button class="btn-ghost-sm" id="cxLatReset">RESET (89,55),(144,89)</button>
+        </div>
+      `;
+      mount.querySelector('#cxLatStep').addEventListener('click', () => {
+        const res = gaussReduceStep(this.sb.latB1, this.sb.latB2);
+        this.sb.latB1 = res.b1; this.sb.latB2 = res.b2;
+        this.audio?.playClick(res.reduced ? 880 : 520, 0.1);
+        this.renderSandbox('lattice', mount);
+      });
+      mount.querySelector('#cxLatReset').addEventListener('click', () => {
+        this.sb.latB1 = [89, 55]; this.sb.latB2 = [144, 89];
+        this.audio?.playClick(280, 0.08);
+        this.renderSandbox('lattice', mount);
+      });
     }
   }
 
   renderConstellationGraph(pane) {
     const pos = {
-      bits: [75, 155],
-      xor: [195, 85],
-      mod: [195, 230],
-      stream: [325, 48],
-      rotate: [325, 145],
-      carries: [325, 240],
-      speck: [455, 155],
-      bayes: [580, 90],
-      multiround: [580, 225],
-      walsh: [695, 155]
+      bits: [62, 160],
+      xor: [165, 85],
+      mod: [165, 235],
+      stream: [275, 42],
+      rotate: [275, 130],
+      carries: [275, 220],
+      lattice: [395, 278],
+      speck: [395, 155],
+      linear: [515, 50],
+      bayes: [515, 135],
+      cpa: [515, 225],
+      multiround: [635, 195],
+      walsh: [695, 95]
     };
     const shortLabels = {
       bits: 'Bits & Hex',
@@ -780,14 +917,19 @@ export class CodexController {
       rotate: 'Rotations',
       carries: 'Carries / MSB',
       speck: 'Speck32/64',
+      linear: 'Matsui LAT',
       bayes: 'Bayes LLR',
-      multiround: 'Multi-Round',
-      walsh: 'Walsh FWHT'
+      cpa: 'CHES CPA',
+      walsh: 'Walsh FWHT',
+      lattice: 'Lattice LLL',
+      multiround: '14R Frontier'
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'rotate'],
-      ['mod', 'carries'], ['rotate', 'speck'], ['carries', 'speck'], ['xor', 'speck'],
-      ['speck', 'bayes'], ['speck', 'multiround'], ['bayes', 'walsh'], ['multiround', 'walsh']
+      ['mod', 'carries'], ['mod', 'lattice'], ['rotate', 'speck'], ['carries', 'speck'],
+      ['xor', 'speck'], ['speck', 'linear'], ['speck', 'bayes'], ['speck', 'multiround'],
+      ['bayes', 'cpa'], ['linear', 'walsh'], ['bayes', 'walsh'], ['multiround', 'walsh'],
+      ['lattice', 'multiround']
     ];
 
     const linesSvg = edges.map(([a, b]) => {

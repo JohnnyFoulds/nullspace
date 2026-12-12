@@ -217,6 +217,9 @@ export class VaultScene3D {
     this.trailGroup = this.buildTrailAssembly();
     this.bayesGroup = this.buildBayesAssembly();
     this.walshGroup = this.buildWalshAssembly();
+    this.linearGroup = this.buildLinearAssembly();
+    this.cpaGroup = this.buildCpaAssembly();
+    this.latticeGroup = this.buildLatticeAssembly();
 
     this.rootGroup.add(
       this.xorGroup,
@@ -225,7 +228,10 @@ export class VaultScene3D {
       this.speckGroup,
       this.trailGroup,
       this.bayesGroup,
-      this.walshGroup
+      this.walshGroup,
+      this.linearGroup,
+      this.cpaGroup,
+      this.latticeGroup
     );
   }
 
@@ -782,6 +788,155 @@ export class VaultScene3D {
   }
 
   // ===========================================================================
+  // 8. OP-08: 16x16 3D Holographic Linear Approximation Matrix (Matsui LAT)
+  // ===========================================================================
+  buildLinearAssembly() {
+    const group = new THREE.Group();
+    const geo = new THREE.BoxGeometry(0.2, 1.0, 0.2);
+    geo.translate(0, 0.5, 0);
+    this.linearInstanced = new THREE.InstancedMesh(
+      geo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }),
+      256
+    );
+    this.linearHeights = new Float32Array(256).fill(0.15);
+    this.linearTargets = new Float32Array(256).fill(0.15);
+
+    const frame = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(5.15, 0.04, 5.15)),
+      new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending })
+    );
+    frame.position.y = -1.66;
+    group.add(frame, this.linearInstanced);
+
+    this.linearReticle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.024, 8, 32),
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+    );
+    this.linearReticle.rotation.x = Math.PI / 2;
+    group.add(this.linearReticle);
+
+    this.linearPlaque = createHologramPlaque('LAT[0x3][0x7] · +6/16', '#FFB020', 2.05);
+    this.linearPlaque.position.set(0, 1.6, 0);
+    group.add(this.linearPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 9. OP-09: 3D Layered Power-Trace Waterfall + 64-Key Pearson CPA Sonar Array
+  // ===========================================================================
+  buildCpaAssembly() {
+    const group = new THREE.Group();
+
+    // 6 suspended glowing 3D power-trace waveforms in the background
+    this.cpaTraces = [];
+    for (let t = 0; t < 6; t++) {
+      const pts = [];
+      const z = -1.8 + t * 0.36;
+      for (let i = 0; i < 48; i++) {
+        const x = (i - 23.5) * 0.14;
+        pts.push(new THREE.Vector3(x, -0.4 + Math.sin(i * 0.65 + t * 1.4) * 0.28, z));
+      }
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({
+          color: t === 3 ? COL_AMBER : COL_CYAN,
+          transparent: true,
+          opacity: t === 3 ? 0.85 : 0.35,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      group.add(line);
+      this.cpaTraces.push(line);
+    }
+
+    // 64 Pearson correlation sonar columns along the foreground
+    const barGeo = new THREE.BoxGeometry(0.085, 1.0, 0.14);
+    barGeo.translate(0, 0.5, 0);
+    this.cpaInstanced = new THREE.InstancedMesh(
+      barGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 }),
+      64
+    );
+    this.cpaHeights = new Float32Array(64).fill(0.18);
+    this.cpaTargets = new Float32Array(64).fill(0.18);
+    for (let k = 0; k < 64; k++) {
+      this._dummy.position.set((k - 31.5) * 0.105, -1.65, 1.05);
+      this._dummy.scale.set(1, 0.18, 1);
+      this._dummy.updateMatrix();
+      this.cpaInstanced.setMatrixAt(k, this._dummy.matrix);
+      this.cpaInstanced.setColorAt(k, this._color.setHex(0x0ea5c6));
+    }
+    this.cpaInstanced.instanceMatrix.needsUpdate = true;
+    this.cpaInstanced.instanceColor.needsUpdate = true;
+    group.add(this.cpaInstanced);
+
+    this.cpaReticle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.022, 8, 32),
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+    );
+    this.cpaReticle.rotation.x = Math.PI / 2;
+    this.cpaReticle.visible = false;
+    group.add(this.cpaReticle);
+
+    this.cpaPlaque = createHologramPlaque('AWAITING CPA CORRELATION', '#00F0FF', 2.2);
+    this.cpaPlaque.position.set(0, 1.5, 0.6);
+    group.add(this.cpaPlaque);
+
+    return group;
+  }
+
+  // ===========================================================================
+  // 10. OP-10: 3D Sheared Holographic Crystal Lattice (LLL Basis Collapse!)
+  // ===========================================================================
+  buildLatticeAssembly() {
+    const group = new THREE.Group();
+
+    // Central vault core inside lattice
+    const coreGeo = new THREE.IcosahedronGeometry(0.55, 0);
+    this.latCore = new THREE.Mesh(
+      coreGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x091626, emissive: COL_CYAN, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.8, flatShading: true })
+    );
+    this.latCoreWire = new THREE.LineSegments(
+      new THREE.WireframeGeometry(coreGeo),
+      new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+    );
+    this.latCore.add(this.latCoreWire);
+    group.add(this.latCore);
+
+    // 25 glowing lattice grid nodes (5x5 around origin)
+    const dotGeo = new THREE.SphereGeometry(0.065, 8, 8);
+    this.latDots = new THREE.InstancedMesh(
+      dotGeo,
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.78 }),
+      25
+    );
+    group.add(this.latDots);
+
+    // Fundamental parallelogram wireframe
+    const paraGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()
+    ]);
+    this.latParaLine = new THREE.Line(
+      paraGeo,
+      new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending })
+    );
+    group.add(this.latParaLine);
+
+    // Blazing Basis Vector Arrows b1 (Cyan) & b2 (Amber)
+    this.latArrow1 = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0), 2.0, COL_CYAN, 0.28, 0.16);
+    this.latArrow2 = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 0), 2.0, COL_AMBER, 0.28, 0.16);
+    group.add(this.latArrow1, this.latArrow2);
+
+    this.latPlaque = createHologramPlaque('ANGLE: 0.0° · SHEARED', '#FFB020', 2.2);
+    this.latPlaque.position.set(0, 1.85, 0);
+    group.add(this.latPlaque);
+
+    return group;
+  }
+
+  // ===========================================================================
   // PUBLIC STATE UPDATES
   // ===========================================================================
   setMode(mode) {
@@ -793,6 +948,9 @@ export class VaultScene3D {
     this.trailGroup.visible = mode === 'trail';
     this.bayesGroup.visible = mode === 'bayes';
     this.walshGroup.visible = mode === 'walsh';
+    this.linearGroup.visible = mode === 'linear';
+    this.cpaGroup.visible = mode === 'cpa';
+    this.latticeGroup.visible = mode === 'lattice';
     this.breached = false;
     this.breachPulse = 0;
 
@@ -806,8 +964,12 @@ export class VaultScene3D {
       this.targetYaw = 0.18; this.targetPitch = 0.22; this.distance = 7.4;
     } else if (mode === 'bayes') {
       this.targetYaw = 0.2; this.targetPitch = 0.22; this.distance = 7.5;
-    } else if (mode === 'walsh') {
+    } else if (mode === 'walsh' || mode === 'linear') {
       this.targetYaw = 0.62; this.targetPitch = 0.52; this.distance = 8.4;
+    } else if (mode === 'cpa') {
+      this.targetYaw = 0.12; this.targetPitch = 0.26; this.distance = 7.8;
+    } else if (mode === 'lattice') {
+      this.targetYaw = 0.52; this.targetPitch = 0.48; this.distance = 7.2;
     } else {
       this.targetYaw = 0.4; this.targetPitch = 0.26; this.distance = 6.9;
     }
@@ -1059,6 +1221,118 @@ export class VaultScene3D {
 
   triggerWalshSweep() {
     this.walshSweepT = 0.0;
+  }
+
+  updateLinearVisuals(lat, selA, selB, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : COL_AMBER);
+    for (let a = 0; a < 16; a++) {
+      for (let b = 0; b < 16; b++) {
+        const idx = a * 16 + b;
+        const val = (a === 0 && b === 0) ? 0 : Math.abs(lat[a][b]); // 0..6
+        const norm = val / 6;
+        this.linearTargets[idx] = 0.1 + Math.pow(norm, 1.5) * 2.65;
+        const isSel = a === selA && b === selB;
+        if (isSel) this._color.setHex(breached ? 0x34d399 : 0xffc845);
+        else if (val >= 6) this._color.setHex(0xff9f1c);
+        else if (val >= 4) this._color.setHex(0x38e8ff);
+        else this._color.setHex(0x0b4f6c);
+        this.linearInstanced.setColorAt(idx, this._color);
+      }
+    }
+    this.linearInstanced.instanceColor.needsUpdate = true;
+
+    const sx = (selB - 7.5) * 0.31;
+    const sz = (selA - 7.5) * 0.31;
+    const topY = -1.65 + this.linearTargets[selA * 16 + selB];
+    this.linearReticle.position.set(sx, topY + 0.16, sz);
+    this.linearReticle.material.color.setHex(breached ? COL_EMERALD : COL_AMBER);
+    const bias = lat[selA][selB];
+    updateHologramPlaque(
+      this.linearPlaque,
+      `LAT[0x${selA.toString(16).toUpperCase()}][0x${selB.toString(16).toUpperCase()}] = ${bias >= 0 ? '+' : ''}${bias}/16`,
+      breached ? '#10B981' : Math.abs(bias) >= 6 ? '#FFB020' : '#00F0FF'
+    );
+    this.linearPlaque.position.set(sx, topY + 0.56, sz);
+  }
+
+  updateCpaVisuals(corrs, scanned, peakKey, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : scanned ? COL_AMBER : COL_CYAN);
+    for (let k = 0; k < 64; k++) {
+      const r = scanned ? Math.abs(corrs[k]) : 0.12 + (k % 5) * 0.03;
+      this.cpaTargets[k] = 0.16 + Math.pow(r, 1.8) * 3.1;
+      const isPeak = scanned && k === peakKey;
+      if (isPeak) this._color.setHex(breached ? 0x34d399 : 0xffc845);
+      else if (scanned && r > 0.5) this._color.setHex(0x38e8ff);
+      else this._color.setHex(0x0d5c78);
+      this.cpaInstanced.setColorAt(k, this._color);
+    }
+    this.cpaInstanced.instanceColor.needsUpdate = true;
+
+    if (scanned && peakKey !== null) {
+      const px = (peakKey - 31.5) * 0.105;
+      const topY = -1.65 + this.cpaTargets[peakKey];
+      this.cpaReticle.visible = true;
+      this.cpaReticle.position.set(px, topY + 0.16, 1.05);
+      this.cpaReticle.material.color.setHex(breached ? COL_EMERALD : COL_AMBER);
+      const kHex = '0x' + peakKey.toString(16).toUpperCase().padStart(2, '0');
+      updateHologramPlaque(this.cpaPlaque, `PEAK KEY ${kHex} · r = ${corrs[peakKey].toFixed(3)}`, breached ? '#10B981' : '#FFB020');
+      this.cpaPlaque.position.set(px, topY + 0.58, 1.05);
+    } else {
+      this.cpaReticle.visible = false;
+      updateHologramPlaque(this.cpaPlaque, '48 POWER TRACES CAPTURED', '#00F0FF');
+      this.cpaPlaque.position.set(0, 1.45, 0.5);
+    }
+  }
+
+  updateLatticeVisuals(b1, b2, angleDeg, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : angleDeg > 45 ? COL_AMBER : COL_CYAN);
+    const maxLen = Math.max(Math.hypot(b1[0], b1[1]), Math.hypot(b2[0], b2[1]), 1);
+    const scale = 2.15 / maxLen;
+    const u1 = new THREE.Vector3(b1[0] * scale, 0, b1[1] * scale);
+    const u2 = new THREE.Vector3(b2[0] * scale, 0, b2[1] * scale);
+
+    // Update 25 lattice dots in the x-z plane
+    let idx = 0;
+    for (let i = -2; i <= 2; i++) {
+      for (let j = -2; j <= 2; j++) {
+        this._dummy.position.set(i * u1.x + j * u2.x, 0, i * u1.z + j * u2.z);
+        this._dummy.scale.setScalar(i === 0 && j === 0 ? 1.5 : 0.9);
+        this._dummy.updateMatrix();
+        this.latDots.setMatrixAt(idx++, this._dummy.matrix);
+      }
+    }
+    this.latDots.instanceMatrix.needsUpdate = true;
+
+    // Update fundamental parallelogram
+    const pPos = this.latParaLine.geometry.attributes.position;
+    pPos.setXYZ(0, 0, 0, 0);
+    pPos.setXYZ(1, u1.x, 0, u1.z);
+    pPos.setXYZ(2, u1.x + u2.x, 0, u1.z + u2.z);
+    pPos.setXYZ(3, u2.x, 0, u2.z);
+    pPos.setXYZ(4, 0, 0, 0);
+    pPos.needsUpdate = true;
+
+    const len1 = Math.max(0.2, u1.length());
+    const len2 = Math.max(0.2, u2.length());
+    this.latArrow1.setDirection(u1.clone().normalize());
+    this.latArrow1.setLength(len1, 0.3, 0.16);
+    this.latArrow1.setColor(breached ? COL_EMERALD : COL_CYAN);
+
+    this.latArrow2.setDirection(u2.clone().normalize());
+    this.latArrow2.setLength(len2, 0.3, 0.16);
+    this.latArrow2.setColor(breached ? COL_EMERALD : COL_AMBER);
+
+    this.latCoreWire.material.color.setHex(breached ? COL_EMERALD : COL_CYAN);
+    this.latCore.material.emissive.setHex(breached ? COL_EMERALD : COL_CYAN);
+    const norm1 = Math.hypot(b1[0], b1[1]).toFixed(1);
+    updateHologramPlaque(
+      this.latPlaque,
+      `ANGLE: ${angleDeg.toFixed(1)}° · ‖b₁‖ = ${norm1}`,
+      breached ? '#10B981' : angleDeg > 45 ? '#FFB020' : '#00F0FF'
+    );
   }
 
   triggerRainPulse() {
@@ -1320,6 +1594,43 @@ export class VaultScene3D {
       } else {
         this.walshSweepPlane.material.opacity = 0;
       }
+    } else if (this.mode === 'linear') {
+      let dirty = false;
+      for (let i = 0; i < 256; i++) {
+        const cur = this.linearHeights[i], tgt = this.linearTargets[i];
+        if (Math.abs(tgt - cur) > 0.002) { this.linearHeights[i] = cur + (tgt - cur) * 0.14; dirty = true; }
+        const a = (i >>> 4) & 0xf, b = i & 0xf;
+        this._dummy.position.set((b - 7.5) * 0.31, -1.65, (a - 7.5) * 0.31);
+        this._dummy.scale.set(1, this.linearHeights[i], 1);
+        this._dummy.updateMatrix();
+        this.linearInstanced.setMatrixAt(i, this._dummy.matrix);
+      }
+      if (dirty) this.linearInstanced.instanceMatrix.needsUpdate = true;
+      this.linearReticle.rotation.z = this.time * 1.8;
+    } else if (this.mode === 'cpa') {
+      let dirty = false;
+      for (let k = 0; k < 64; k++) {
+        const cur = this.cpaHeights[k], tgt = this.cpaTargets[k];
+        if (Math.abs(tgt - cur) > 0.002) { this.cpaHeights[k] = cur + (tgt - cur) * 0.14; dirty = true; }
+        this._dummy.position.set((k - 31.5) * 0.105, -1.65, 1.05);
+        this._dummy.scale.set(1, this.cpaHeights[k], 1);
+        this._dummy.updateMatrix();
+        this.cpaInstanced.setMatrixAt(k, this._dummy.matrix);
+      }
+      if (dirty) this.cpaInstanced.instanceMatrix.needsUpdate = true;
+      if (this.cpaReticle.visible) this.cpaReticle.rotation.z = this.time * 1.8;
+      // Gently animate background power trace ribbons
+      this.cpaTraces.forEach((line, t) => {
+        const pos = line.geometry.attributes.position;
+        for (let i = 0; i < 48; i++) {
+          const y = -0.3 + Math.sin(i * 0.55 + this.time * 2.2 + t * 1.3) * (0.22 + (i === 24 ? 0.42 : 0));
+          pos.setY(i, y);
+        }
+        pos.needsUpdate = true;
+      });
+    } else if (this.mode === 'lattice') {
+      this.latCore.rotation.y = this.time * (this.breached ? 1.1 : 0.45);
+      this.latCore.rotation.x = Math.sin(this.time * 0.6) * 0.3;
     }
 
     this.renderer.render(this.scene, this.camera);
