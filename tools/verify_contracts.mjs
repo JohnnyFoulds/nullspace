@@ -9,7 +9,8 @@ import {
   SPECK4_BIT_PROBS,
   computeChannelBayesLLR,
   walshXorConvolve,
-  parity4
+  parity4,
+  modPow
 } from '../web/js/crypto.js';
 import { runPythonExploit } from '../web/js/pythonRunner.js';
 
@@ -150,7 +151,40 @@ assert.equal(Math.abs(latSub.v1[0] * latSub.v2[1] - latSub.v1[1] * latSub.v2[0])
 assert.ok(Math.hypot(latSub.v1[0], latSub.v1[1]) <= 1.01);
 console.log('✓ OP-10 Sheared Lattice (LLL/Gauss): reduced to', JSON.stringify(latSub.v1), JSON.stringify(latSub.v2));
 
-// 11. Daily Zero-Day Bounty
+// 11. OP-11 Orbit Collision (Shanks BSGS Discrete Log)
+const c11 = CONTRACTS.bsgs.data;
+let bsgsSub = null;
+const r11 = runPythonExploit(CONTRACTS.bsgs.starterPython, {
+  p: c11.p, g: c11.g, h: c11.h,
+  oracle: { submit: x => { bsgsSub = x; } }
+});
+assert.equal(r11.ok, true, `OP-11 failed: ${r11.error}`);
+assert.equal(modPow(c11.g, bsgsSub, c11.p), c11.h);
+console.log('✓ OP-11 Orbit Collision (Shanks BSGS):', r11.logs.join(' | '));
+
+// 12. OP-12 Fault Line (Bellcore CRT-RSA Fault Attack)
+const c12 = CONTRACTS.bellcore.data;
+let bellSub = null;
+const r12 = runPythonExploit(CONTRACTS.bellcore.starterPython, {
+  N: c12.N, e: c12.e, msg: c12.msg, sig_valid: c12.sigValid, sig_fault: c12.sigFault,
+  oracle: { submit: (p, q) => { bellSub = [p, q]; } }
+});
+assert.equal(r12.ok, true, `OP-12 failed: ${r12.error}`);
+assert.equal(bellSub[0] * bellSub[1], c12.N);
+assert.ok(bellSub[0] > 1 && bellSub[1] > 1);
+console.log('✓ OP-12 Fault Line (Bellcore CRT-RSA):', r12.logs.join(' | '));
+
+// 13. OP-13 Paper Audit (Empirical Falsification of Flawed Speck32/64 Claim)
+let auditSub = null;
+const r13 = runPythonExploit(CONTRACTS.audit.starterPython, {
+  oracle: { submit_audit: (claimId, prob) => { auditSub = { claimId, prob }; } }
+});
+assert.equal(r13.ok, true, `OP-13 failed: ${r13.error}`);
+assert.equal(auditSub.claimId, 2);
+assert.ok(auditSub.prob > 0.42 && auditSub.prob < 0.6);
+console.log('✓ OP-13 Paper Audit (Falsification):', r13.logs.join(' | '));
+
+// 14. Daily Zero-Day Bounty
 const daily = buildDailyContract('2026-12-12');
 let dailySubmitted = null;
 const rd = runPythonExploit(daily.starterPython, {
@@ -164,4 +198,4 @@ assert.equal(rd.ok, true, `Daily failed: ${rd.error}`);
 assert.equal(dailySubmitted, daily.data.secretKey);
 console.log('✓ DAILY Zero-Day Bounty (2026-12-12):', rd.logs.join(' | '));
 
-console.log('\nALL 10 CAMPAIGN CONTRACTS + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
+console.log('\nALL 13 CAMPAIGN CONTRACTS + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');

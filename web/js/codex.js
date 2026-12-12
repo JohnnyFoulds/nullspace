@@ -1,7 +1,7 @@
 // NULLSPACE // Interactive In-World Cryptanalysis Codex (Wiki + Live Visual Sandboxes)
 // Hyperlinked directly from Field Notes & Rigour preprints without leaving the Cyberdeck.
 
-import { ror16, rol16, speck32Round, addWithCarries, fwht, parity4, LINEAR_SBOX, hammingWeight, gaussReduceStep, latticeAngleDeg, hex2, hex4, bin8, bin16 } from './crypto.js';
+import { ror16, rol16, speck32Round, addWithCarries, fwht, parity4, LINEAR_SBOX, hammingWeight, gaussReduceStep, latticeAngleDeg, modPow, gcd, hex2, hex4, bin8, bin16 } from './crypto.js';
 
 export const CODEX_ARTICLES = {
   bits: {
@@ -221,12 +221,63 @@ export const CODEX_ARTICLES = {
     rigour: `
       <p>In rank 2, Lagrange–Gauss solves exact SVP in polynomial time. In rank <code>n</code>, LLL (Lovász condition <code>δ = 3/4</code>) finds a vector within <code>2^(n/2) λ₁(Λ)</code> in polynomial time, forming the backbone of Coppersmith's small-roots method and modern BKZ lattice-reduction cryptanalysis.</p>
     `,
-    links: ['mod', 'walsh', 'multiround'],
+    links: ['mod', 'walsh', 'multiround', 'bsgs'],
     sandbox: 'lattice'
+  },
+
+  bsgs: {
+    id: 'bsgs',
+    tier: 'OPERATIVE',
+    title: 'Discrete Log & Shanks BSGS',
+    source: 'PILLAR II · SHANKS (1971) · CRYPTO',
+    summary: 'Trade space for time to collide two modular orbits in O(√p) steps.',
+    intuition: `
+      <p>Computing <code>gˣ mod p</code> forward is effortless; reversing it to find <code>x</code> from <code>h = gˣ mod p</code> is the Discrete Logarithm Problem securing Diffie–Hellman and ECC.</p>
+      <p><strong>Shanks' Meet-in-the-Middle Trick:</strong> Precompute <code>m ≈ √p</code> small forward hops (baby steps), then leap backward from <code>h</code> in giant jumps of size <code>m</code>. The instant a giant jump lands on a baby step, <code>x = i·m + j</code> snaps into place!</p>
+    `,
+    rigour: `
+      <p>Writing <code>x = i·m + j</code> with <code>m = ⌈√(p−1)⌉</code> turns <code>gˣ ≡ h (mod p)</code> into <code>h · (g⁻ᵐ)ⁱ ≡ gʲ (mod p)</code>. Lookup takes <code>O(1)</code> per giant step, achieving <code>O(√p)</code> time and space—optimal in the generic group model.</p>
+    `,
+    links: ['mod', 'bellcore', 'lattice'],
+    sandbox: 'bsgs'
+  },
+
+  bellcore: {
+    id: 'bellcore',
+    tier: 'OPERATIVE',
+    title: 'CRT-RSA Faults & Euclidean GCD',
+    source: 'PILLAR II & IV · BONEH–DEMILLO–LIPTON (1997)',
+    summary: 'One single hardware glitch during CRT-RSA signing leaks a secret prime factor via gcd(s - s\', N).',
+    intuition: `
+      <p>Factoring a huge RSA modulus <code>N = p · q</code> by trial division is impossible. Yet Euclid's 2,300-year-old <strong>Greatest Common Divisor (GCD)</strong> algorithm runs in microseconds!</p>
+      <p>If one glitch corrupts only the <code>mod q</code> half of a CRT signature, then <code>s − s'</code> is a multiple of <code>p</code> but NOT <code>q</code>. So <code>gcd(s − s', N)</code> pulls prime <code>p</code> straight out of thin air.</p>
+    `,
+    rigour: `
+      <p>Because <code>s ≡ s' (mod p)</code> and <code>s ≢ s' (mod q)</code>, <code>p | (s − s')</code> while <code>q ∤ (s − s')</code>, hence <code>gcd(|s − s'|, p·q) = p</code> deterministically in <code>O(log² N)</code> bit operations.</p>
+    `,
+    links: ['mod', 'cpa', 'bsgs'],
+    sandbox: 'bellcore'
+  },
+
+  audit: {
+    id: 'audit',
+    tier: 'FRONTIER',
+    title: 'Research Auditing & Falsification',
+    source: 'PILLAR V · BOOK II · IACR ePRINT METHODOLOGY',
+    summary: 'How novel cryptanalysis happens: write code that cannot lie, falsify hidden assumptions, and tighten bounds.',
+    intuition: `
+      <p>Published cryptanalysis papers constantly rely on heuristics—like assuming cipher rounds act independently or ignoring subtle carry chains. Sometimes those heuristics hold; sometimes they quietly break.</p>
+      <p><strong>Your Research Superpower:</strong> Test every mathematical claim against live cipher runs. When reality disagrees with a paper's formula, you haven't failed—you've found the seed of a brand-new research paper!</p>
+    `,
+    rigour: `
+      <p>Rigorous cryptanalysis separates (1) exact machine-checked algebraic theorems (e.g., Lean 4 proofs of round invertibility, pair-folding, and Walsh identities) from (2) empirical statistical measurements audited with confidence intervals and reproducible seeds.</p>
+    `,
+    links: ['carries', 'bayes', 'walsh', 'multiround'],
+    sandbox: 'audit'
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'rotate', 'speck', 'linear', 'bayes', 'cpa', 'walsh', 'lattice', 'multiround'];
+export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'rotate', 'speck', 'linear', 'bayes', 'cpa', 'walsh', 'lattice', 'bsgs', 'bellcore', 'audit', 'multiround'];
 
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
@@ -265,6 +316,10 @@ export class CodexController {
       cpaByte: 0x2b,
       latB1: [89, 55],
       latB2: [144, 89],
+      bsgsX: 12,
+      gcdA: 3557 * 19,
+      gcdB: 3557 * 3571,
+      auditN: 64,
       frontierRounds: 2
     };
 
@@ -355,6 +410,9 @@ export class CodexController {
     if (id === 'linear') return Boolean(s.linear);
     if (id === 'cpa') return Boolean(s.cpa);
     if (id === 'lattice') return Boolean(s.lattice);
+    if (id === 'bsgs') return Boolean(s.bsgs);
+    if (id === 'bellcore') return Boolean(s.bellcore);
+    if (id === 'audit') return Boolean(s.audit);
     if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
     return false;
   }
@@ -890,24 +948,84 @@ export class CodexController {
         this.audio?.playClick(280, 0.08);
         this.renderSandbox('lattice', mount);
       });
+    } else if (kind === 'bsgs') {
+      const x = this.sb.bsgsX;
+      const val = modPow(5, x, 97);
+      const i = Math.floor(x / 10), j = x % 10;
+      mount.innerHTML = `
+        <label class="cx-slider-row">
+          <span>Secret Exponent x = <strong style="color:var(--amber)">${x}</strong> (written as ${i}×10 + ${j})</span>
+          <input type="range" min="1" max="95" value="${x}" id="cxBsgsX" />
+        </label>
+        <div class="eq-box" style="margin-top:8px;">
+          5^${x} mod 97 = <strong style="color:var(--cyan)">${val}</strong> &nbsp;|&nbsp;
+          Baby step j=${j} (5^${j} = ${modPow(5, j, 97)}) collides with Giant step i=${i}!
+        </div>
+      `;
+      mount.querySelector('#cxBsgsX').addEventListener('input', e => { this.sb.bsgsX = Number(e.target.value); this.renderSandbox('bsgs', mount); });
+    } else if (kind === 'bellcore') {
+      const g = gcd(this.sb.gcdA, this.sb.gcdB);
+      mount.innerHTML = `
+        <div class="cx-readout-grid">
+          <div class="cx-stat"><span>MODULUS N</span><strong>12,702,047</strong></div>
+          <div class="cx-stat"><span>|s − s'|</span><strong style="color:var(--amber)">${this.sb.gcdA.toLocaleString()}</strong></div>
+          <div class="cx-stat"><span>gcd(|s−s'|, N)</span><strong style="color:var(--emerald)">p = ${g}</strong></div>
+          <div class="cx-stat"><span>OTHER PRIME q</span><strong style="color:var(--cyan)">q = ${12702047 / g}</strong></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+          <span class="mono-dim">Change glitch delta multiple — Euclid's GCD always extracts p = 3557!</span>
+          <button class="btn-amber-sm" id="cxNewGlitch">INJECT RANDOM GLITCH</button>
+        </div>
+      `;
+      mount.querySelector('#cxNewGlitch').addEventListener('click', () => {
+        const mult = 1 + Math.floor(Math.random() * 2500);
+        this.sb.gcdA = 3557 * (mult % 3571 === 0 ? mult + 1 : mult);
+        this.audio?.playClick(700, 0.1);
+        this.renderSandbox('bellcore', mount);
+      });
+    } else if (kind === 'audit') {
+      const n = this.sb.auditN;
+      let clean = 0;
+      for (let i = 0; i < n; i++) {
+        const x = (i * 4099 + 17) & 0xffff, y = (i * 7919 + 53) & 0xffff;
+        const [a1, a2] = speck32Round(x, y, 0x1918);
+        const [ax] = speck32Round(a1, a2, 0x2b18);
+        const [b1, b2] = speck32Round(x ^ 0x0040, y, 0x1918);
+        const [bx] = speck32Round(b1, b2, 0x2b18);
+        if ((ax ^ bx) === 0x8100) clean++;
+      }
+      mount.innerHTML = `
+        <label class="cx-slider-row">
+          <span>Empirical Sample Size N = <strong style="color:var(--cyan)">${n} live Speck32/64 pairs</strong></span>
+          <input type="range" min="16" max="512" step="16" value="${n}" id="cxAuditN" />
+        </label>
+        <div class="eq-box" style="margin-top:8px;">
+          RIVAL CLAIM: <strong style="color:var(--crimson)">100.0%</strong> &nbsp;vs&nbsp;
+          MEASURED REALITY: <strong style="color:var(--emerald)">${((clean / n) * 100).toFixed(1)}% (${clean}/${n})</strong>
+        </div>
+      `;
+      mount.querySelector('#cxAuditN').addEventListener('input', e => { this.sb.auditN = Number(e.target.value); this.renderSandbox('audit', mount); });
     }
   }
 
   renderConstellationGraph(pane) {
     const pos = {
-      bits: [62, 160],
-      xor: [165, 85],
-      mod: [165, 235],
-      stream: [275, 42],
-      rotate: [275, 130],
-      carries: [275, 220],
-      lattice: [395, 278],
-      speck: [395, 155],
-      linear: [515, 50],
-      bayes: [515, 135],
-      cpa: [515, 225],
-      multiround: [635, 195],
-      walsh: [695, 95]
+      bits: [54, 155],
+      xor: [148, 82],
+      mod: [148, 228],
+      stream: [252, 38],
+      rotate: [252, 118],
+      carries: [252, 198],
+      bsgs: [252, 276],
+      speck: [365, 138],
+      bellcore: [365, 250],
+      linear: [480, 44],
+      bayes: [480, 128],
+      cpa: [480, 212],
+      lattice: [480, 282],
+      walsh: [600, 92],
+      audit: [600, 196],
+      multiround: [705, 145]
     };
     const shortLabels = {
       bits: 'Bits & Hex',
@@ -915,21 +1033,25 @@ export class CodexController {
       mod: 'Mod Clock',
       stream: 'Stream Split',
       rotate: 'Rotations',
-      carries: 'Carries / MSB',
+      carries: 'Carries/MSB',
       speck: 'Speck32/64',
       linear: 'Matsui LAT',
       bayes: 'Bayes LLR',
       cpa: 'CHES CPA',
       walsh: 'Walsh FWHT',
       lattice: 'Lattice LLL',
+      bsgs: 'BSGS DLog',
+      bellcore: 'CRT Fault',
+      audit: 'Paper Audit',
       multiround: '14R Frontier'
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'rotate'],
-      ['mod', 'carries'], ['mod', 'lattice'], ['rotate', 'speck'], ['carries', 'speck'],
-      ['xor', 'speck'], ['speck', 'linear'], ['speck', 'bayes'], ['speck', 'multiround'],
-      ['bayes', 'cpa'], ['linear', 'walsh'], ['bayes', 'walsh'], ['multiround', 'walsh'],
-      ['lattice', 'multiround']
+      ['mod', 'carries'], ['mod', 'bsgs'], ['bsgs', 'bellcore'], ['bsgs', 'lattice'],
+      ['rotate', 'speck'], ['carries', 'speck'], ['xor', 'speck'], ['speck', 'linear'],
+      ['speck', 'bayes'], ['bayes', 'cpa'], ['cpa', 'bellcore'], ['linear', 'walsh'],
+      ['bayes', 'walsh'], ['carries', 'audit'], ['bayes', 'audit'], ['walsh', 'multiround'],
+      ['audit', 'multiround'], ['lattice', 'multiround']
     ];
 
     const linesSvg = edges.map(([a, b]) => {

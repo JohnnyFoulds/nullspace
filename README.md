@@ -26,7 +26,12 @@ make test
 | **OP-08** | **Linear Echo** | **Matsui Linear Cryptanalysis** — 16×16 Linear Approximation Table (LAT) & key parity | 16×16 3D LAT Resonance Matrix |
 | **OP-09** | **Power Pulse** | **CHES Correlation Power Analysis (CPA)** — Hamming Weight & Pearson sonar | 3D Power-Trace Waterfall + 64-Key Sonar |
 | **OP-10** | **Sheared Lattice** | **Lagrange–Gauss / LLL Lattice Basis Reduction** (Fibonacci shear → 90° SVP) | 3D Sheared Holographic Crystal Lattice |
+| **OP-11** | **Orbit Collision** | **Shanks Baby-Step Giant-Step** Discrete Logarithm (`O(√p)` in `ℤ*_97`) | 3D Modular Orbital Interferometer |
+| **OP-12** | **Fault Line** | **Bellcore CRT-RSA Fault Attack** (`p = gcd(|s - s'|, N)` from 1 glitch) | 3D Twin-Branch CRT Fault Cleaver |
+| **OP-13** | **Paper Audit // Flaw** | **Empirical Falsification** of a flawed 2-round Speck32/64 proof (carry cascade) | 3D Theory-vs-Reality Discrepancy Chamber |
 | **DAILY** | **Zero-Day Bounty** | Date-seeded real Speck32/64 bounty + shareable Breach Receipt | Seeded Speck32/64 Core |
+
+See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritized roadmap.
 
 ## Layout
 

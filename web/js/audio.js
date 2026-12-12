@@ -14,6 +14,7 @@ export class CyberAudioEngine {
     this.arpStep = 0;
     this.analyser = null;
     this.freqData = null;
+    this.mix = { drone: 0.65, arp: 0.7, rain: 0.45, sfx: 0.85 };
 
     // Dark D-minor / Phrygian cyberpunk arpeggio frequencies
     this.scaleLow = [146.83, 174.61, 220.0, 233.08, 293.66, 220.0, 174.61, 164.81];
@@ -110,6 +111,16 @@ export class CyberAudioEngine {
     return this.enabled;
   }
 
+  setMix(partial) {
+    this.mix = { ...this.mix, ...partial };
+    if (this.droneGain && this.ctx) {
+      this.droneGain.gain.setTargetAtTime(0.32 * this.mix.drone, this.ctx.currentTime, 0.08);
+    }
+    if (this.rainGain && this.ctx) {
+      this.rainGain.gain.setTargetAtTime(0.08 * this.mix.rain, this.ctx.currentTime, 0.08);
+    }
+  }
+
   setClarity(val) {
     this.clarity = Math.max(0, Math.min(1, val));
     if (!this.ctx || !this.droneFilter) return;
@@ -138,7 +149,7 @@ export class CyberAudioEngine {
       flt.frequency.setValueAtTime(420 + this.clarity * 1800, now);
       flt.frequency.exponentialRampToValueAtTime(220, now + 0.24);
 
-      const amp = 0.045 + this.clarity * 0.045;
+      const amp = (0.045 + this.clarity * 0.045) * this.mix.arp * 1.3;
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(amp, now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
@@ -168,7 +179,7 @@ export class CyberAudioEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + dur);
-    g.gain.setValueAtTime(0.11, now);
+    g.gain.setValueAtTime(0.12 * this.mix.sfx, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
     g.connect(this.master);

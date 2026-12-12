@@ -11,9 +11,10 @@ export function getOperativeRank(solvedCount) {
 }
 
 export class OpsMapModal {
-  constructor(audio, onSelectContract) {
+  constructor(audio, onSelectContract, onImportSave) {
     this.audio = audio;
     this.onSelectContract = onSelectContract;
+    this.onImportSave = onImportSave;
     this.mount();
   }
 
@@ -121,7 +122,13 @@ export class OpsMapModal {
       </section>
 
       <section class="rig-bar">
-        <div class="mono-dim" style="margin-bottom:6px;">INSTALLED CYBERDECK HARDWARE MODULES (${solvedCount}/${total}):</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <div class="mono-dim">INSTALLED CYBERDECK HARDWARE MODULES (${solvedCount}/${total}):</div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-ghost-sm" id="btnExportSave">EXPORT SAVE CODE</button>
+            <button class="btn-ghost-sm" id="btnImportSave">IMPORT SAVE</button>
+          </div>
+        </div>
         <div class="rig-chips">${modulesHtml}</div>
       </section>
 
@@ -143,6 +150,29 @@ export class OpsMapModal {
         this.close();
         this.onSelectContract(id);
       });
+    });
+
+    const exportBtn = this.overlay.querySelector('#btnExportSave');
+    exportBtn?.addEventListener('click', () => {
+      const payload = btoa(JSON.stringify({ v: 3, solved: state.solved }));
+      navigator.clipboard?.writeText(payload).catch(() => {});
+      exportBtn.textContent = 'SAVE COPIED ✓';
+      this.audio?.playClick(760, 0.12);
+    });
+
+    const importBtn = this.overlay.querySelector('#btnImportSave');
+    importBtn?.addEventListener('click', () => {
+      const code = window.prompt('Paste NULLSPACE Operative Save Code:');
+      if (!code) return;
+      try {
+        const parsed = JSON.parse(atob(code.trim()));
+        if (parsed && parsed.solved) {
+          this.onImportSave?.(parsed.solved);
+          this.render(state, dailyContract);
+        }
+      } catch {
+        window.alert('Invalid save code.');
+      }
     });
 
     const copyBtn = this.overlay.querySelector('#btnCopyReceipt');

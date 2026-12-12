@@ -220,6 +220,9 @@ export class VaultScene3D {
     this.linearGroup = this.buildLinearAssembly();
     this.cpaGroup = this.buildCpaAssembly();
     this.latticeGroup = this.buildLatticeAssembly();
+    this.bsgsGroup = this.buildBsgsAssembly();
+    this.bellcoreGroup = this.buildBellcoreAssembly();
+    this.auditGroup = this.buildAuditAssembly();
 
     this.rootGroup.add(
       this.xorGroup,
@@ -231,7 +234,10 @@ export class VaultScene3D {
       this.walshGroup,
       this.linearGroup,
       this.cpaGroup,
-      this.latticeGroup
+      this.latticeGroup,
+      this.bsgsGroup,
+      this.bellcoreGroup,
+      this.auditGroup
     );
   }
 
@@ -937,6 +943,150 @@ export class VaultScene3D {
   }
 
   // ===========================================================================
+  // 11. OP-11: 3D Modular Orbital Interferometer (Shanks BSGS in Z*_97)
+  // ===========================================================================
+  buildBsgsAssembly() {
+    const group = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.25, 0.025, 10, 97),
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending })
+    );
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+
+    // 97 residue nodes around the modular ring
+    const nGeo = new THREE.SphereGeometry(0.055, 6, 6);
+    this.bsgsNodes = new THREE.InstancedMesh(nGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 97);
+    for (let k = 0; k < 97; k++) {
+      const th = (k / 97) * Math.PI * 2;
+      this._dummy.position.set(Math.cos(th) * 2.25, 0, Math.sin(th) * 2.25);
+      this._dummy.scale.setScalar(1);
+      this._dummy.updateMatrix();
+      this.bsgsNodes.setMatrixAt(k, this._dummy.matrix);
+      this.bsgsNodes.setColorAt(k, this._color.setHex(0x0d4f6b));
+    }
+    this.bsgsNodes.instanceMatrix.needsUpdate = true;
+    this.bsgsNodes.instanceColor.needsUpdate = true;
+    group.add(this.bsgsNodes);
+
+    // Dynamic baby-step & giant-step chord lines
+    this.bsgsBabyLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+    );
+    this.bsgsGiantLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+    );
+    group.add(this.bsgsBabyLine, this.bsgsGiantLine);
+
+    this.bsgsHitRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.025, 8, 32),
+      new THREE.MeshBasicMaterial({ color: COL_EMERALD, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+    );
+    this.bsgsHitRing.rotation.x = Math.PI / 2;
+    this.bsgsHitRing.visible = false;
+    group.add(this.bsgsHitRing);
+
+    this.bsgsPlaque = createHologramPlaque('5^x ≡ 68 (mod 97)', '#00F0FF', 2.2);
+    this.bsgsPlaque.position.set(0, 1.55, 0);
+    group.add(this.bsgsPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 12. OP-12: 3D Twin-Branch CRT-RSA Core & Glitch Fault Cleaver
+  // ===========================================================================
+  buildBellcoreAssembly() {
+    const group = new THREE.Group();
+    const halfGeo = new THREE.OctahedronGeometry(0.95, 1);
+
+    this.bcCrystalP = new THREE.Mesh(
+      halfGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x071a2b, emissive: COL_CYAN, emissiveIntensity: 0.65, roughness: 0.16, metalness: 0.78, flatShading: true })
+    );
+    this.bcWireP = new THREE.LineSegments(new THREE.WireframeGeometry(halfGeo), new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending }));
+    this.bcCrystalP.add(this.bcWireP);
+
+    this.bcCrystalQ = new THREE.Mesh(
+      halfGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x220a14, emissive: COL_CRIMSON, emissiveIntensity: 0.72, roughness: 0.16, metalness: 0.78, flatShading: true })
+    );
+    this.bcWireQ = new THREE.LineSegments(new THREE.WireframeGeometry(halfGeo), new THREE.LineBasicMaterial({ color: COL_CRIMSON, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending }));
+    this.bcCrystalQ.add(this.bcWireQ);
+
+    // Outer N = p*q containment ring
+    this.bcRingN = new THREE.Mesh(
+      new THREE.TorusGeometry(1.95, 0.03, 10, 72),
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending })
+    );
+    this.bcRingN.rotation.x = Math.PI / 2;
+
+    // Glitch lightning bolt striking the mod-q branch
+    this.bcGlitchBolt = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(2.8, 1.9, 0), new THREE.Vector3(1.9, 1.1, 0.2),
+        new THREE.Vector3(2.1, 0.5, -0.15), new THREE.Vector3(0.9, 0.1, 0)
+      ]),
+      new THREE.LineBasicMaterial({ color: COL_CRIMSON, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+    );
+
+    this.bcPlaqueP = createHologramPlaque('BRANCH mod p (INTACT)', '#00F0FF', 1.65);
+    this.bcPlaqueP.position.set(-1.5, 1.45, 0);
+    this.bcPlaqueQ = createHologramPlaque('BRANCH mod q (GLITCHED!)', '#F43F5E', 1.75);
+    this.bcPlaqueQ.position.set(1.5, 1.45, 0);
+
+    group.add(this.bcCrystalP, this.bcCrystalQ, this.bcRingN, this.bcGlitchBolt, this.bcPlaqueP, this.bcPlaqueQ);
+    return group;
+  }
+
+  // ===========================================================================
+  // 13. OP-13: 3D Paper Audit — Claimed Model vs Measured Reality Discrepancy
+  // ===========================================================================
+  buildAuditAssembly() {
+    const group = new THREE.Group();
+    const barGeo = new THREE.BoxGeometry(0.36, 1.0, 0.36);
+    barGeo.translate(0, 0.5, 0);
+
+    this.auditClaimedBars = [];
+    this.auditRealBars = [];
+    for (let r = 0; r < 8; r++) {
+      const x = (r - 3.5) * 0.68;
+
+      // Back row: Rival Paper's Claimed Model (Crimson wireframe)
+      const cBar = new THREE.Mesh(
+        barGeo,
+        new THREE.MeshBasicMaterial({ color: COL_CRIMSON, wireframe: true, transparent: true, opacity: 0.8 })
+      );
+      cBar.position.set(x, -1.65, -0.55);
+      cBar.scale.y = r === 0 ? 3.1 : 0.08;
+      group.add(cBar);
+      this.auditClaimedBars.push(cBar);
+
+      // Front row: Empirical Measured Reality (Luminous Cyan / Emerald)
+      const rBar = new THREE.Mesh(
+        barGeo,
+        new THREE.MeshBasicMaterial({ color: r === 0 ? COL_EMERALD : COL_CYAN, transparent: true, opacity: 0.88 })
+      );
+      rBar.position.set(x, -1.65, 0.45);
+      rBar.scale.y = 0.12;
+      rBar.userData = { targetH: 0.12 };
+      group.add(rBar);
+      this.auditRealBars.push(rBar);
+
+      const lbl = createHologramPlaque(`run=${r}`, r === 0 ? '#10B981' : '#00F0FF', 0.62);
+      lbl.position.set(x, -1.92, 0.95);
+      group.add(lbl);
+    }
+
+    this.auditPlaque = createHologramPlaque('RIVAL CLAIM: 100% vs REALITY', '#F43F5E', 2.45);
+    this.auditPlaque.position.set(0, 1.65, 0);
+    group.add(this.auditPlaque);
+
+    return group;
+  }
+
+  // ===========================================================================
   // PUBLIC STATE UPDATES
   // ===========================================================================
   setMode(mode) {
@@ -951,6 +1101,9 @@ export class VaultScene3D {
     this.linearGroup.visible = mode === 'linear';
     this.cpaGroup.visible = mode === 'cpa';
     this.latticeGroup.visible = mode === 'lattice';
+    this.bsgsGroup.visible = mode === 'bsgs';
+    this.bellcoreGroup.visible = mode === 'bellcore';
+    this.auditGroup.visible = mode === 'audit';
     this.breached = false;
     this.breachPulse = 0;
 
@@ -960,16 +1113,16 @@ export class VaultScene3D {
       this.targetYaw = 0.1; this.targetPitch = 0.18; this.distance = 7.1;
     } else if (mode === 'trail') {
       this.targetYaw = 0.0; this.targetPitch = 0.34; this.distance = 7.6;
-    } else if (mode === 'stream') {
+    } else if (mode === 'stream' || mode === 'bellcore') {
       this.targetYaw = 0.18; this.targetPitch = 0.22; this.distance = 7.4;
     } else if (mode === 'bayes') {
       this.targetYaw = 0.2; this.targetPitch = 0.22; this.distance = 7.5;
     } else if (mode === 'walsh' || mode === 'linear') {
       this.targetYaw = 0.62; this.targetPitch = 0.52; this.distance = 8.4;
-    } else if (mode === 'cpa') {
-      this.targetYaw = 0.12; this.targetPitch = 0.26; this.distance = 7.8;
-    } else if (mode === 'lattice') {
-      this.targetYaw = 0.52; this.targetPitch = 0.48; this.distance = 7.2;
+    } else if (mode === 'cpa' || mode === 'audit') {
+      this.targetYaw = 0.16; this.targetPitch = 0.28; this.distance = 7.8;
+    } else if (mode === 'lattice' || mode === 'bsgs') {
+      this.targetYaw = 0.48; this.targetPitch = 0.52; this.distance = 7.4;
     } else {
       this.targetYaw = 0.4; this.targetPitch = 0.26; this.distance = 6.9;
     }
@@ -1335,6 +1488,78 @@ export class VaultScene3D {
     );
   }
 
+  updateBsgsVisuals(p, babyMap, giants, match, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached || match ? COL_EMERALD : COL_AMBER);
+    const posOf = val => {
+      const th = ((val % p) / p) * Math.PI * 2;
+      return new THREE.Vector3(Math.cos(th) * 2.25, 0, Math.sin(th) * 2.25);
+    };
+
+    for (let k = 0; k < p; k++) {
+      const isMatch = match && match.val === k;
+      const isBaby = babyMap.has(k);
+      const isGiant = giants.some(g => g.val === k);
+      this._color.setHex(isMatch ? 0x34d399 : isGiant ? 0xffb020 : isBaby ? 0x00f0ff : 0x0b3a50);
+      this.bsgsNodes.setColorAt(k, this._color);
+    }
+    this.bsgsNodes.instanceColor.needsUpdate = true;
+
+    const babyPts = Array.from(babyMap.entries()).sort((a, b) => a[1] - b[1]).map(([v]) => posOf(v));
+    this.bsgsBabyLine.geometry.dispose();
+    this.bsgsBabyLine.geometry = new THREE.BufferGeometry().setFromPoints(babyPts.length ? babyPts : [new THREE.Vector3()]);
+
+    const giantPts = giants.map(g => posOf(g.val));
+    this.bsgsGiantLine.geometry.dispose();
+    this.bsgsGiantLine.geometry = new THREE.BufferGeometry().setFromPoints(giantPts.length ? giantPts : [new THREE.Vector3()]);
+
+    if (match) {
+      const mp = posOf(match.val);
+      this.bsgsHitRing.visible = true;
+      this.bsgsHitRing.position.set(mp.x, 0.05, mp.z);
+      updateHologramPlaque(this.bsgsPlaque, `COLLISION! x = ${match.x} (i=${match.i}, j=${match.j})`, '#10B981');
+    } else {
+      this.bsgsHitRing.visible = false;
+      updateHologramPlaque(this.bsgsPlaque, `GIANT STEP i = ${giants.length - 1} · SEEKING COLLISION`, '#FFB020');
+    }
+  }
+
+  updateBellcoreVisuals(cleaved, p, q) {
+    this.breached = cleaved;
+    this.coreGlow.material.color.setHex(cleaved ? COL_EMERALD : COL_CRIMSON);
+    this.bcCrystalP.userData.targetX = cleaved ? -1.65 : -0.32;
+    this.bcCrystalQ.userData.targetX = cleaved ? 1.65 : 0.32;
+
+    const colP = cleaved ? COL_EMERALD : COL_CYAN;
+    const colQ = cleaved ? COL_EMERALD : COL_CRIMSON;
+    this.bcCrystalP.material.emissive.setHex(colP);
+    this.bcWireP.material.color.setHex(colP);
+    this.bcCrystalQ.material.emissive.setHex(colQ);
+    this.bcWireQ.material.color.setHex(colQ);
+    this.bcGlitchBolt.visible = !cleaved;
+    this.bcRingN.material.color.setHex(cleaved ? COL_EMERALD : COL_AMBER);
+
+    updateHologramPlaque(this.bcPlaqueP, cleaved ? `PRIME p = ${p} ✓` : 'BRANCH mod p (INTACT)', cleaved ? '#10B981' : '#00F0FF');
+    updateHologramPlaque(this.bcPlaqueQ, cleaved ? `PRIME q = ${q} ✓` : 'BRANCH mod q (GLITCHED!)', cleaved ? '#10B981' : '#F43F5E');
+  }
+
+  updateAuditVisuals(ranAudit, measured, trueProb, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : ranAudit ? COL_AMBER : COL_CRIMSON);
+    for (let r = 0; r < 8; r++) {
+      this.auditRealBars[r].userData.targetH = ranAudit ? Math.max(0.08, measured[r] * 3.1) : 0.1;
+    }
+    if (ranAudit) {
+      updateHologramPlaque(
+        this.auditPlaque,
+        `CLAIMED 100% vs AUDITED ${(trueProb * 100).toFixed(1)}%`,
+        breached ? '#10B981' : '#FFB020'
+      );
+    } else {
+      updateHologramPlaque(this.auditPlaque, 'RIVAL CLAIM: Pr(Δx₂=0x8100) = 1.000', '#F43F5E');
+    }
+  }
+
   triggerRainPulse() {
     this.rainPulse = 1.0;
   }
@@ -1631,6 +1856,24 @@ export class VaultScene3D {
     } else if (this.mode === 'lattice') {
       this.latCore.rotation.y = this.time * (this.breached ? 1.1 : 0.45);
       this.latCore.rotation.x = Math.sin(this.time * 0.6) * 0.3;
+    } else if (this.mode === 'bsgs') {
+      if (this.bsgsHitRing.visible) this.bsgsHitRing.rotation.z = this.time * 2.2;
+    } else if (this.mode === 'bellcore') {
+      const txP = this.bcCrystalP.userData.targetX ?? -0.32;
+      const txQ = this.bcCrystalQ.userData.targetX ?? 0.32;
+      this.bcCrystalP.position.x += (txP - this.bcCrystalP.position.x) * 0.1;
+      this.bcCrystalQ.position.x += (txQ - this.bcCrystalQ.position.x) * 0.1;
+      this.bcCrystalP.rotation.y = this.time * 0.65;
+      this.bcCrystalQ.rotation.y = -this.time * 0.65;
+      this.bcRingN.rotation.z = this.time * 0.4;
+      if (this.bcGlitchBolt.visible) {
+        this.bcGlitchBolt.material.opacity = 0.45 + Math.abs(Math.sin(this.time * 14)) * 0.55;
+      }
+    } else if (this.mode === 'audit') {
+      this.auditRealBars.forEach(bar => {
+        const th = bar.userData.targetH ?? 0.1;
+        bar.scale.y += (th - bar.scale.y) * 0.12;
+      });
     }
 
     this.renderer.render(this.scene, this.camera);

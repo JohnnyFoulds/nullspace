@@ -501,5 +501,145 @@ export function gaussReduceStep(v1, v2) {
   return { b1, b2, mu, reduced: nextMu === 0 };
 }
 
+// ============================================================================
+// PILLAR II: PUBLIC-KEY NUMBER THEORY — SHANKS BSGS & BELLCORE CRT-RSA FAULT
+// ============================================================================
+export function modPow(base, exp, mod) {
+  const m = BigInt(mod);
+  let res = 1n;
+  let b = ((BigInt(base) % m) + m) % m;
+  let e = BigInt(exp);
+  while (e > 0n) {
+    if (e & 1n) res = (res * b) % m;
+    b = (b * b) % m;
+    e >>= 1n;
+  }
+  return Number(res);
+}
+
+export function gcd(a, b) {
+  let x = Math.abs(Math.trunc(a));
+  let y = Math.abs(Math.trunc(b));
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x;
+}
+
+/**
+ * Exact Shanks Baby-Step Giant-Step (BSGS) state evaluator for g^x ≡ h (mod p).
+ */
+export function evaluateBSGS(p, g, h, strideM, giantSteps) {
+  const baby = new Map();
+  let cur = 1;
+  for (let j = 0; j < strideM; j++) {
+    baby.set(cur, j);
+    cur = (cur * g) % p;
+  }
+  const invGm = modPow(g, (p - 1 - (strideM % (p - 1))), p);
+  let gamma = h % p;
+  let match = null;
+  const giants = [];
+  for (let i = 0; i <= giantSteps; i++) {
+    giants.push({ i, val: gamma });
+    if (baby.has(gamma) && match === null) {
+      const j = baby.get(gamma);
+      const x = i * strideM + j;
+      if (modPow(g, x, p) === h) match = { i, j, x, val: gamma };
+    }
+    gamma = (gamma * invGm) % p;
+  }
+  return { baby, giants, match };
+}
+
+/**
+ * Generates an exact Bellcore CRT-RSA Fault Attack instance (Boneh-DeMillo-Lipton 1997):
+ * Primes p = 3557, q = 3571 -> N = 12,702,047 (fits cleanly in exact JS safe integers & 53-bit float!).
+ * Valid signature s satisfies s ≡ s_p (mod p) and s ≡ s_q (mod q).
+ * Glitched signature s' has s' ≡ s_p (mod p) intact, but s' ≡ (s_q + 1) (mod q) corrupted!
+ * Therefore p = gcd(s - s', N) recovers p in O(log N) operations!
+ */
+export function buildBellcoreFaultProblem() {
+  const p = 3557;
+  const q = 3571;
+  const N = p * q; // 12,702,047
+  const e = 65537;
+  // Modular inverse helper for small safe integers
+  const modInv = (a, m) => {
+    let t = 0, newT = 1, r = m, newR = a;
+    while (newR !== 0) {
+      const qv = Math.floor(r / newR);
+      [t, newT] = [newT, t - qv * newT];
+      [r, newR] = [newR, r - qv * newR];
+    }
+    return t < 0 ? t + m : t;
+  };
+  const dp = modInv(e, p - 1);
+  const dq = modInv(e, q - 1);
+  const qInv = modInv(q, p);
+  const msg = 79500;
+
+  const sp = modPow(msg, dp, p);
+  const sq = modPow(msg, dq, q);
+  const sqFault = (sq + 137) % q; // Single hardware voltage glitch in mod-q branch!
+
+  const combineCRT = (a, b) => {
+    const diff = (((a - b) % p) + p) % p;
+    const h = (qInv * diff) % p;
+    return b + h * q;
+  };
+
+  const sigValid = combineCRT(sp, sq);
+  const sigFault = combineCRT(sp, sqFault);
+  return { p, q, N, e, msg, sigValid, sigFault };
+}
+
+// ============================================================================
+// PILLAR V: PAPER AUDIT — EMPIRICAL FALSIFICATION OF A FLAWED PREPRINT (OP-13)
+// ============================================================================
+/**
+ * Measures true 2-round Speck32/64 transition probabilities for Δ0 = (0x0040, 0x0000)
+ * across 4,096 real pairs to audit a rival preprint that falsely claims Pr(Δx2 == 0x0100) = 1.000
+ * (forgetting that bit-8 addition in Round 2 triggers carries into bit 9+ half the time!).
+ */
+export function auditSpeck2Preprint(sampleCount = 2048, seed = 79500) {
+  const rng = mulberry32(seed);
+  const k0 = 0x1918;
+  const k1 = 0x2b18;
+  // Claimed model (flawed!): assumes bit 8 never carries into bit 9 -> 100% on Δx2=0x8100!
+  // True reality: ROR7(0x8000) = 0x0100 + Δy1=0x8000 triggers carries upward from bit 8!
+  // Track distribution of carry-run length c in 0..7 (exact geometric decay ~ 1/2, 1/4, 1/8, ...!)
+  const claimed = [1.0, 0, 0, 0, 0, 0, 0, 0];
+  const counts = new Array(8).fill(0);
+  let exactClean = 0;
+
+  for (let i = 0; i < sampleCount; i++) {
+    const x = rng() & 0xffff;
+    const y = rng() & 0xffff;
+    const [ax2] = speck32Encrypt2(x, y, k0, k1);
+    const [bx2] = speck32Encrypt2(x ^ 0x0040, y, k0, k1);
+    const dx2 = (ax2 ^ bx2) & 0xffff;
+    // Measure how many consecutive bits above bit 8 flipped due to carry cascade
+    let run = 0;
+    for (let b = 9; b < 15; b++) {
+      if ((dx2 >>> b) & 1) run++;
+      else break;
+    }
+    counts[Math.min(7, run)]++;
+    if (dx2 === 0x8100) exactClean++;
+  }
+  const measured = counts.map(c => c / sampleCount);
+  return {
+    sampleCount,
+    exactClean,
+    trueProb: exactClean / sampleCount,
+    claimed,
+    measured
+  };
+}
+
+
 
 

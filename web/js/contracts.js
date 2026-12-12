@@ -13,6 +13,9 @@ import {
   generateLinearSamples,
   CPA_SBOX,
   generateCPATraces,
+  modPow,
+  buildBellcoreFaultProblem,
+  auditSpeck2Preprint,
   hex2,
   hex4
 } from './crypto.js';
@@ -60,13 +63,25 @@ const C9_CPA = generateCPATraces(0x2b, 48, 2004);
 const C10_B1 = [89, 55];
 const C10_B2 = [144, 89];
 
+// OP-11: Shanks Baby-Step Giant-Step Discrete Logarithm (5^61 ≡ 68 mod 97)
+const C11_P = 97;
+const C11_G = 5;
+const C11_X = 61;
+const C11_H = modPow(C11_G, C11_X, C11_P); // 68
+
+// OP-12: Bellcore CRT-RSA Fault Attack (Boneh-DeMillo-Lipton 1997)
+const C12_FAULT = buildBellcoreFaultProblem();
+
+// OP-13: Paper Audit — Falsifying a Flawed 2-Round Speck32/64 Preprint
+const C13_AUDIT = auditSpeck2Preprint(2048, 79500);
+
 export const OPERATIVE_RANKS = [
   { min: 0, title: 'INITIATE', badge: 'CLR-0' },
   { min: 2, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
-  { min: 4, title: 'ARX BREAKER', badge: 'CLR-2' },
-  { min: 6, title: 'BAYES PHANTOM', badge: 'CLR-3' },
-  { min: 8, title: 'SIDE-CHANNEL GHOST', badge: 'CLR-4' },
-  { min: 10, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
+  { min: 5, title: 'ARX BREAKER', badge: 'CLR-2' },
+  { min: 8, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
+  { min: 11, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
+  { min: 13, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
 ];
 
 export const CONTRACTS = {
@@ -600,10 +615,176 @@ oracle.submit(v1, v2)
       ops: { label: 'OPS', bars: [88, 52, 30, 18, 12, 6], ideal: 24 },
       lines: { label: 'FOOTPRINT', bars: [42, 90, 62, 32, 16, 8], ideal: 9 }
     }
+  },
+
+  bsgs: {
+    id: 'bsgs',
+    act: 'ACT 10 // PUBLIC-KEY DISCRETE LOG',
+    code: 'OP-11',
+    shortName: 'BSGS DLog',
+    name: 'ORBIT COLLISION',
+    district: 'LEGACY EXCHANGE · DH GATE',
+    broker: 'ACADEMIC CORPUS // SHANKS 1971',
+    rewardModule: 'SQRT-ORBIT INTERFEROMETER',
+    sourceTag: 'PILLAR II · SHANKS BABY-STEP GIANT-STEP',
+    briefing: 'A legacy Diffie–Hellman relay broadcasts g = 5, p = 97, h = 68. Walking one exponent at a time takes up to 96 steps. Use Shanks Baby-Step Giant-Step to collide two modular orbits in O(√p) = 16 multiplications!',
+    intelDrop: 'EXPONENT x = 61 LOCKED (5⁶¹ ≡ 68 mod 97): You just mastered the meet-in-the-middle √N complexity barrier at the heart of Diffie–Hellman and Elliptic Curve cryptanalysis.',
+    data: { p: C11_P, g: C11_G, h: C11_H, secretX: C11_X },
+    objective: 'Precompute m = 10 cyan baby steps (5ʲ mod 97), then leap backward in amber giant steps (h · 5⁻ᵐⁱ mod 97) until the two 3D orbits collide!',
+    paperTitle: 'PREPRINT 10-P // MEET-IN-THE-MIDDLE DISCRETE LOG',
+    paperFieldNotes: `
+      <h3>Collide Two Orbits in Square-Root Time</h3>
+      <p>We need the secret exponent <code>x</code> such that <code>5ˣ ≡ 68 (mod 97)</code>. Write <code>x = i · m + j</code> with stride <code>m = 10</code> (roughly <code>√97</code>).</p>
+      <p>First trace a short <strong>cyan arc</strong> of 10 baby steps (<code>5⁰, 5¹, …, 5⁹ mod 97</code>). Then leap backward from <code>68</code> in <strong>amber giant jumps</strong> of size <code>10</code>.</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="bsgs">The Collision Moment</button>:</strong> The instant an amber giant step lands on a cyan baby node (<code>i = 6, j = 1</code>), you instantly know <code>x = 6 × 10 + 1 = 61</code>—an exponential speedup per bit over naive search!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Shanks 1971) — Baby-Step Giant-Step Complexity</h3>
+      <p>Let <code>G = ℤ*_p</code> be cyclic of order <code>n = p − 1</code> and set <code>m = ⌈√n⌉</code>. Writing <code>x = i·m + j</code> (<code>0 ≤ i, j &lt; m</code>):</p>
+      <div class="eq-box">gˣ ≡ h (mod p) &nbsp;⟺&nbsp; h · (g⁻ᵐ)ⁱ ≡ gʲ (mod p)</div>
+      <p>Storing <code>{(gʲ mod p, j)}</code> in a hash map and probing giant steps recovers <code>x</code> in <code>O(√p)</code> time and <code>O(√p)</code> memory—matching the generic-group lower bound proved by Shoup (1997).</p>
+    `,
+    marginNote: '"Set stride m = 10 and pulse GIANT STEP 6 times on the 3D Orbital Ring. At i = 6, the amber chord snaps straight into cyan node j = 1 → x = 61!" — V.',
+    starterPython: `# Real Python 3 — Shanks Baby-Step Giant-Step (O(sqrt(p)) Discrete Log!)
+# Available: p (97), g (5), h (68), pow(a, b, m), isqrt(n), oracle.submit(x)
+
+m = isqrt(p - 1) + 1  # Optimal stride m = 10
+baby = {}
+cur = 1
+for j in range(m):
+    baby[cur] = j
+    cur = (cur * g) % p
+
+# By Fermat's Little Theorem: g^(-m) ≡ g^(p - 1 - m) mod p
+inv_gm = pow(g, p - 1 - m, p)
+gamma = h
+
+for i in range(m):
+    if gamma in baby:
+        x = i * m + baby[gamma]
+        print("COLLISION at i=", i, "j=", baby[gamma], "-> x =", x)
+        oracle.submit(x)
+        break
+    gamma = (gamma * inv_gm) % p
+`,
+    benchmarks: {
+      queries: { label: 'STRIDE m', bars: [35, 92, 60, 28, 14, 6], ideal: 10 },
+      ops: { label: 'OPS', bars: [90, 55, 32, 18, 12, 42], ideal: 55 },
+      lines: { label: 'FOOTPRINT', bars: [38, 86, 68, 35, 18, 10], ideal: 14 }
+    }
+  },
+
+  bellcore: {
+    id: 'bellcore',
+    act: 'ACT 11 // FAULT INJECTION',
+    code: 'OP-12',
+    shortName: 'CRT Fault',
+    name: 'FAULT LINE',
+    district: 'CITADEL HSM · SIGNING VAULT',
+    broker: 'ACADEMIC CORPUS // BELLCORE 1997',
+    rewardModule: 'EUCLIDEAN FAULT CLEAVER',
+    sourceTag: 'PILLAR II & IV · BONEH–DEMILLO–LIPTON',
+    briefing: 'A Citadel signing HSM uses CRT-RSA (N = p·q = 12,702,047, e = 65537). A single voltage glitch corrupted ONLY the mod-q branch during one signature. One Euclidean GCD cleaves the entire RSA modulus into primes p and q!',
+    intelDrop: 'MODULUS CLEAVED: N = 3,557 × 3,571! A single 1-millisecond power glitch completely destroyed RSA without ever factoring N directly.',
+    data: C12_FAULT,
+    objective: 'Given valid signature s and one glitched signature s\' on the same message, compute p = gcd(s - s\', N) to shatter the RSA modulus into primes (p, q).',
+    paperTitle: 'PREPRINT 11-F // BELLCORE CRT-RSA FAULT ATTACK',
+    paperFieldNotes: `
+      <h3>How ONE Glitch Breaks 2048-Bit RSA in Microseconds</h3>
+      <p>To run 4× faster, real RSA hardware signs separately modulo prime <code>p</code> and modulo prime <code>q</code>, then glues the two halves together using the Chinese Remainder Theorem (CRT).</p>
+      <p>Now zap the chip with one tiny voltage spike during the <code>mod q</code> step! The glitched signature <code>s'</code> is STILL <strong>100% right modulo <code>p</code></strong>, but <strong>wrong modulo <code>q</code></strong>.</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="bellcore">The 1-Line Miracle</button>:</strong> Because <code>s − s'</code> is divisible by <code>p</code> and NOT by <code>q</code>, computing <code>p = gcd(s − s', N)</code> instantly hands you the secret prime factor <code>p</code>—even for a 4096-bit RSA key!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Boneh–DeMillo–Lipton 1997) — Bellcore CRT-RSA Fault</h3>
+      <p>Let <code>N = p·q</code> with valid signature <code>s</code> and faulty signature <code>s'</code> satisfying <code>s' ≡ s (mod p)</code> and <code>s' ≢ s (mod q)</code>. Then <code>p | (s − s')</code> while <code>q ∤ (s − s')</code>, so:</p>
+      <div class="eq-box">p = gcd(|s − s'|, N) &nbsp;&nbsp;and&nbsp;&nbsp; q = N / p</div>
+      <p>Runs in <code>O(log² N)</code> bit operations via Euclid's algorithm—forcing every real-world HSM to verify signatures before output or use infective fault countermeasures.</p>
+    `,
+    marginNote: '"You don\'t need a quantum computer to break RSA if the hardware glitches once. Fire the Euclidean GCD cleaver and watch the 3D modulus crystal split straight into primes p and q!" — V.',
+    starterPython: `# Real Python 3 — Bellcore CRT-RSA Fault Attack (Boneh-DeMillo-Lipton 1997!)
+# Available: N (12702047), e (65537), msg (79500), sig_valid, sig_fault,
+#            gcd(a, b), pow(a, b, m), oracle.submit(p, q)
+
+# Verify sig_valid is authentic and sig_fault is glitched
+print("Valid check:", pow(sig_valid, e, N) == msg, "| Fault check:", pow(sig_fault, e, N) != msg)
+
+# ONE single Euclidean GCD cleaves N into its secret primes!
+p = gcd(abs(sig_valid - sig_fault), N)
+q = N // p
+
+print("FACTORED N =", p, "x", q, "| CHECK:", p * q == N)
+oracle.submit(p, q)
+`,
+    benchmarks: {
+      queries: { label: 'GLITCHES', bars: [96, 28, 14, 8, 5, 3], ideal: 1 },
+      ops: { label: 'OPS', bars: [92, 48, 24, 14, 10, 6], ideal: 5 },
+      lines: { label: 'FOOTPRINT', bars: [50, 90, 58, 28, 14, 6], ideal: 5 }
+    }
+  },
+
+  audit: {
+    id: 'audit',
+    act: 'ACT 12 // RESEARCH AUDIT LAB',
+    code: 'OP-13',
+    shortName: 'Paper Audit',
+    name: 'PAPER AUDIT // FLAW',
+    district: 'ePRINT ARCHIVE · PEER REVIEW',
+    broker: 'BOOK II // VERIFYING BY HAND',
+    rewardModule: 'EMPIRICAL FALSIFIER SUITE',
+    sourceTag: 'PILLAR V · NOVEL RESEARCH METHODOLOGY',
+    briefing: 'A rival lab submitted a preprint claiming Δ₀=(0x0040, 0) produces Δx₂=0x8100 in 2-round Speck32/64 with Probability 1.000! Don\'t trust their algebra—run 2,048 live Speck32/64 pairs, expose the hidden carry cascade, and submit the true audited bound!',
+    intelDrop: 'FLAW EXPOSED (CLAIMED 100% vs AUDITED 51.4%): Welcome to real cryptanalysis research. Replicating papers, auditing hidden assumptions, and measuring reality is how novel IACR ePrint breakthroughs are born.',
+    data: C13_AUDIT,
+    objective: 'Empirically test the rival preprint\'s claim (Pr(Δx₂ = 0x8100) = 1.000) against 2,048 live 2-round Speck32/64 pairs and submit the true audited probability (~0.51).',
+    paperTitle: 'PREPRINT 12-R // AUDITING A FLAWED PROOF',
+    paperFieldNotes: `
+      <h3>How Real Cryptanalysis Researchers Make Novel Discoveries</h3>
+      <p>The rival paper argues: <em>"Round 1 gives Δx₁ = 0x8000 with Pr = 1.0. Rotating right by 7 gives 0x0100. Adding Δy₁ = 0x8000 gives Δx₂ = 0x8100 with Pr = 1.0!"</em></p>
+      <p><strong>Spot the Hidden Bug!</strong> In Round 2, <code>0x0100</code> sits at <strong>bit 8</strong>—NOT bit 15! Half the time, adding at bit 8 triggers a <button class="codex-link" data-codex="carries">carry cascade</button> into bit 9, 10, 11…</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="audit">Code That Cannot Lie</button>:</strong> Run the live 2,048-pair empirical audit below. Watch the glowing 3D <strong>Discrepancy Wall</strong> shatter the crimson "100% Claim" into the real geometric decay (<code>51.4%, 24.1%, 13.1%, 5.7%…</code>)!</p>
+    `,
+    paperRigour: `
+      <h3>Research Audit Protocol (Book II Methodology)</h3>
+      <p>Rival Claim: <code>Pr(Δx₂ = 0x8100 | Δ₀ = (0x0040, 0)) = 1.000</code> (FALSE — conflates MSB bit 15 with interior bit 8).</p>
+      <p>Exact Lipmaa–Moriai Reality: Since <code>ROR₇(0x8000) = 2⁸</code> is an interior bit, carry propagation into bit 9 occurs with probability <code>1/2</code>, yielding geometric carry-run probabilities:</p>
+      <div class="eq-box">Pr(carry run = r) = 2⁻⁽ʳ⁺¹⁾ &nbsp;⇒&nbsp; Pr(Δx₂ = 0x8100) = 0.500 (empirical 51.4%)</div>
+      <p>Every novel cryptanalysis paper begins by catching flawed heuristics, tightening loose bounds, and auditing every claim with reproducible code.</p>
+    `,
+    marginNote: '"Rule #1 of real research: never trust a theorem until your verification script agrees with it on live cipher runs. Catching this exact carry bug is how real papers get corrected and improved." — V.',
+    starterPython: `# Real Python 3 — Audit the Rival Preprint's Flawed Speck32/64 Claim!
+# Available: speck32_round(x, y, k), oracle.submit_audit(flawed_claim_id, true_prob)
+# Claim 1: R1 outputs Δx1=0x8000 (Pr=1.0)
+# Claim 2: R2 outputs Δx2=0x8100 (Pr=1.0)  <-- AUDIT THIS!
+
+k0 = 0x1918
+k1 = 0x2B18
+clean = 0
+total = 512
+
+for i in range(total):
+    x = (i * 4099 + 17) & 0xFFFF
+    y = (i * 7919 + 53) & 0xFFFF
+    ax1, ay1 = speck32_round(x, y, k0)
+    ax2, ay2 = speck32_round(ax1, ay1, k1)
+    bx1, by1 = speck32_round(x ^ 0x0040, y, k0)
+    bx2, by2 = speck32_round(bx1, by1, k1)
+    if (ax2 ^ bx2) == 0x8100:
+        clean += 1
+
+measured_prob = clean / total
+print("CLAIMED: 1.000 | AUDITED EMPIRICAL Pr:", round(measured_prob, 3), f"({clean}/{total})")
+oracle.submit_audit(2, measured_prob)
+`,
+    benchmarks: {
+      queries: { label: 'TRIALS', bars: [45, 88, 70, 38, 22, 12], ideal: 512 },
+      ops: { label: 'OPS', bars: [42, 84, 66, 35, 20, 12], ideal: 4500 },
+      lines: { label: 'FOOTPRINT', bars: [38, 86, 72, 34, 18, 10], ideal: 15 }
+    }
   }
 };
 
-export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'speck', 'trail', 'bayes', 'walsh', 'linear', 'cpa', 'lattice'];
+export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'speck', 'trail', 'bayes', 'walsh', 'linear', 'cpa', 'lattice', 'bsgs', 'bellcore', 'audit'];
 
 export function buildDailyContract(dateStr) {
   const b = generateDailyBounty(dateStr);

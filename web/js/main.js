@@ -17,6 +17,9 @@ import {
   scoreCPACandidates,
   gaussReduceStep,
   latticeAngleDeg,
+  evaluateBSGS,
+  gcd,
+  modPow,
   hex2,
   hex4,
   bin8
@@ -33,7 +36,7 @@ function getContract(id) {
 }
 
 function loadSavedClearance() {
-  const base = { xor: false, stream: false, carry: false, speck: false, trail: false, bayes: false, walsh: false, linear: false, cpa: false, lattice: false, daily: false };
+  const base = { xor: false, stream: false, carry: false, speck: false, trail: false, bayes: false, walsh: false, linear: false, cpa: false, lattice: false, bsgs: false, bellcore: false, audit: false, daily: false };
   try {
     const raw = localStorage.getItem('nullspace_solved_v3');
     if (raw) return { ...base, ...JSON.parse(raw) };
@@ -48,6 +51,7 @@ const appState = {
   pocketPreview: false,
   cinemaMode: false,
   mobileTab: 'probe',
+  guideDismissed: Boolean(localStorage.getItem('nullspace_guide_done')),
   solved: loadSavedClearance(),
   lastScores: {},
 
@@ -62,6 +66,9 @@ const appState = {
   linear: { selA: 1, selB: 1 },
   cpa: { scanned: false, corrs: new Array(64).fill(0), peakKey: null },
   lattice: { b1: [...CONTRACTS.lattice.data.initialB1], b2: [...CONTRACTS.lattice.data.initialB2], steps: 0 },
+  bsgs: { strideM: 10, giantStep: 0 },
+  bellcore: { cleaved: false },
+  audit: { ranAudit: false },
 
   pythonBuffers: {
     xor: CONTRACTS.xor.starterPython,
@@ -74,6 +81,9 @@ const appState = {
     linear: CONTRACTS.linear.starterPython,
     cpa: CONTRACTS.cpa.starterPython,
     lattice: CONTRACTS.lattice.starterPython,
+    bsgs: CONTRACTS.bsgs.starterPython,
+    bellcore: CONTRACTS.bellcore.starterPython,
+    audit: CONTRACTS.audit.starterPython,
     daily: DAILY_CONTRACT.starterPython
   }
 };
@@ -83,7 +93,15 @@ const appEl = $('app');
 const audio = new CyberAudioEngine();
 const osc = new SignalOscilloscope($('oscCanvas'));
 const codex = new CodexController(audio);
-const opsModal = new OpsMapModal(audio, id => switchContract(id));
+const opsModal = new OpsMapModal(
+  audio,
+  id => switchContract(id),
+  imported => {
+    appState.solved = { ...appState.solved, ...imported };
+    saveClearance();
+    renderAll();
+  }
+);
 
 // Direct 3D Raycast Interactions
 const scene3d = new VaultScene3D($('threeContainer'), {
@@ -285,6 +303,13 @@ function getCurrentClarity() {
   if (id === 'lattice') {
     return Math.min(0.95, latticeAngleDeg(appState.lattice.b1, appState.lattice.b2) / 90);
   }
+  if (id === 'bsgs') {
+    const { p, g, h } = CONTRACTS.bsgs.data;
+    const ev = evaluateBSGS(p, g, h, appState.bsgs.strideM, appState.bsgs.giantStep);
+    return ev.match ? 0.96 : Math.min(0.85, 0.15 + appState.bsgs.giantStep * 0.11);
+  }
+  if (id === 'bellcore') return appState.bellcore.cleaved ? 1.0 : 0.25;
+  if (id === 'audit') return appState.audit.ranAudit ? 0.88 : 0.18;
   return 0;
 }
 
@@ -349,7 +374,19 @@ function syncVisuals() {
     scene3d.updateCpaVisuals(appState.cpa.corrs, appState.cpa.scanned, appState.cpa.peakKey, breached);
   } else if (id === 'lattice') {
     scene3d.updateLatticeVisuals(appState.lattice.b1, appState.lattice.b2, latticeAngleDeg(appState.lattice.b1, appState.lattice.b2), breached);
+  } else if (id === 'bsgs') {
+    const { p, g, h } = c.data;
+    const ev = evaluateBSGS(p, g, h, appState.bsgs.strideM, appState.bsgs.giantStep);
+    scene3d.updateBsgsVisuals(p, ev.baby, ev.giants, ev.match, breached);
+  } else if (id === 'bellcore') {
+    scene3d.updateBellcoreVisuals(appState.bellcore.cleaved || breached, c.data.p, c.data.q);
+  } else if (id === 'audit') {
+    scene3d.updateAuditVisuals(appState.audit.ranAudit || breached, c.data.measured, c.data.trueProb, breached);
   }
+
+  // Show gentle First-Play Guide only on OP-01 before dismissed or breached
+  const showGuide = id === 'xor' && !appState.guideDismissed && !appState.solved.xor;
+  $('firstPlayGuide').classList.toggle('hidden', !showGuide);
 }
 
 // ============================================================================
@@ -832,7 +869,7 @@ function renderProbeDock() {
           <button class="btn-amber-sm" id="btnLatStep">⚡ STEP LLL / GAUSS REDUCE</button>
           <button class="btn-ghost-sm" id="btnLatReset">RESET (89,55)</button>
         </div>
-        <button class="btn-primary-sm" id="btnLatDone">${breached ? 'OPS MAP (10/10) ◈' : 'OPEN PYTHON 3 ▸'}</button>
+        <button class="btn-primary-sm" id="btnLatDone">${breached ? 'NEXT: BSGS DLOG ▸' : 'OPEN PYTHON 3 ▸'}</button>
       </div>
     `;
     $('btnLatStep').addEventListener('click', () => {
@@ -858,8 +895,102 @@ function renderProbeDock() {
       renderAll();
     });
     $('btnLatDone').addEventListener('click', () => {
-      if (breached) opsModal.open(appState, DAILY_CONTRACT);
+      if (breached) switchContract('bsgs');
       else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'bsgs') {
+    const { p, g, h } = c.data;
+    const ev = evaluateBSGS(p, g, h, appState.bsgs.strideM, appState.bsgs.giantStep);
+    dock.innerHTML = `
+      <div class="decoded-strip">
+        <label style="display:flex;align-items:center;gap:6px;">STRIDE m=<strong>${appState.bsgs.strideM}</strong><input type="range" min="4" max="16" value="${appState.bsgs.strideM}" id="rngBsgsM" style="width:76px;accent-color:var(--cyan)"/></label>
+        <span style="color:${ev.match ? 'var(--emerald)' : 'var(--amber)'};font-weight:800;">
+          ${ev.match ? `COLLISION! x = ${ev.match.x} (5^${ev.match.x} ≡ ${h} mod ${p})` : `GIANT STEP i = ${appState.bsgs.giantStep}`}
+        </span>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnBsgsStep">⚡ PULSE GIANT STEP (g⁻ᵐ)</button>
+          <button class="btn-ghost-sm" id="btnBsgsReset">RESET</button>
+        </div>
+        <button class="btn-primary-sm" id="btnBsgsNext">${breached ? 'NEXT: CRT FAULT ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('rngBsgsM').addEventListener('input', e => { appState.bsgs.strideM = Number(e.target.value); appState.bsgs.giantStep = 0; renderAll(); });
+    $('btnBsgsStep').addEventListener('click', () => {
+      appState.bsgs.giantStep = Math.min(20, appState.bsgs.giantStep + 1);
+      const next = evaluateBSGS(p, g, h, appState.bsgs.strideM, appState.bsgs.giantStep);
+      if (next.match) {
+        markBreached('bsgs', { queries: appState.bsgs.strideM, ops: appState.bsgs.strideM + next.match.i, lines: 14 });
+        logTerminal([`> ORBIT COLLISION at i=${next.match.i}, j=${next.match.j} -> x = ${next.match.x}!`, `> Verified: 5^${next.match.x} mod 97 = ${modPow(5, next.match.x, 97)}`, `> [BSGS DISCRETE LOG BREACHED]`]);
+      } else {
+        audio.playClick(380 + appState.bsgs.giantStep * 45, 0.11);
+        logTerminal(`> Giant step i=${appState.bsgs.giantStep}: residue = ${next.giants[next.giants.length - 1].val} (no baby match yet)`);
+      }
+      renderAll();
+    });
+    $('btnBsgsReset').addEventListener('click', () => { appState.bsgs.giantStep = 0; appState.solved.bsgs = false; audio.playClick(240, 0.08); renderAll(); });
+    $('btnBsgsNext').addEventListener('click', () => { if (breached) switchContract('bellcore'); else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); } });
+  } else if (id === 'bellcore') {
+    const { N, sigValid, sigFault, p, q } = c.data;
+    const cleaved = appState.bellcore.cleaved || breached;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">RSA MODULUS N</div><div class="speck-v">${N.toLocaleString()}</div></div>
+        <div class="speck-cell"><div class="speck-k">VALID SIG s</div><div class="speck-v">${sigValid.toLocaleString()}</div></div>
+        <div class="speck-cell"><div class="speck-k">GLITCH SIG s'</div><div class="speck-v">${sigFault.toLocaleString()}</div></div>
+        <div class="speck-cell ${cleaved ? 'breached' : 'key-cell'}"><div class="speck-k">PRIMES (p, q)</div><div class="speck-v">${cleaved ? `${p} × ${q}` : 'LOCKED'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <button class="btn-amber-sm" id="btnBellCleave">⚡ FIRE EUCLIDEAN GCD(|s - s'|, N)</button>
+        <button class="btn-primary-sm" id="btnBellNext">${cleaved ? 'NEXT: PAPER AUDIT ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnBellCleave').addEventListener('click', () => {
+      const recP = gcd(sigValid - sigFault, N);
+      const recQ = N / recP;
+      appState.bellcore.cleaved = true;
+      markBreached('bellcore', { queries: 1, ops: 5, lines: 5 });
+      logTerminal([`> gcd(|${sigValid} - ${sigFault}|, ${N}) = ${recP}`, `> Cleaved N = ${recP} × ${recQ} in 1 Euclidean GCD!`, `> [CITADEL CRT-RSA HSM SHATTERED]`]);
+      renderAll();
+    });
+    $('btnBellNext').addEventListener('click', () => { if (cleaved) switchContract('audit'); else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); } });
+  } else if (id === 'audit') {
+    const { sampleCount, exactClean, trueProb } = c.data;
+    const ran = appState.audit.ranAudit || breached;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">RIVAL CLAIM</div><div class="speck-v" style="color:var(--crimson)">100.0% (1.00)</div></div>
+        <div class="speck-cell"><div class="speck-k">LIVE SPECK PAIRS</div><div class="speck-v">${ran ? `${exactClean}/${sampleCount}` : 'UNAUDITED'}</div></div>
+        <div class="speck-cell"><div class="speck-k">TRUE EMPIRICAL Pr</div><div class="speck-v">${ran ? `${(trueProb * 100).toFixed(1)}%` : '???'}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">AUDIT VERDICT</div><div class="speck-v">${breached ? 'FLAW PROVEN ✓' : 'PENDING'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnRunAudit">⚡ RUN 2,048-PAIR COUNTEREXAMPLE</button>
+          <button class="btn-ghost-sm" id="btnAuditPy">PYTHON 3 ▸</button>
+        </div>
+        <button class="btn-primary-sm" id="btnAuditSubmit">${breached ? 'OPEN OPS MAP ◈' : 'SUBMIT FALSIFICATION'}</button>
+      </div>
+    `;
+    $('btnRunAudit').addEventListener('click', () => {
+      appState.audit.ranAudit = true;
+      audio.playClick(680, 0.18);
+      osc.setState(0.88, 0.8);
+      logTerminal([
+        `> Audited 2,048 live 2-round Speck32/64 pairs (Δ₀ = 0x0040, 0x0000):`,
+        `> Claimed Pr(Δx₂=0x8100) = 1.000 -> FALSIFIED! Measured = ${(trueProb * 100).toFixed(1)}% (${exactClean}/${sampleCount})`,
+        `> Reason: bit-8 carries cascade into bit 9+ half the time (geometric decay 51%, 24%, 13%, 6%...).`
+      ]);
+      renderAll();
+    });
+    $('btnAuditPy').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); });
+    $('btnAuditSubmit').addEventListener('click', () => {
+      if (breached) { opsModal.open(appState, DAILY_CONTRACT); return; }
+      if (!appState.audit.ranAudit) { audio.playSpark(2); logTerminal('> Run the 2,048-pair empirical counterexample first to measure the true bound!'); return; }
+      markBreached('audit', { queries: sampleCount, ops: sampleCount * 2, lines: 15 });
+      logTerminal(`> [PAPER AUDIT COMPLETE] Rival claim falsified and corrected to Pr ≈ 0.50!`);
+      renderAll();
     });
   }
 }
@@ -954,6 +1085,27 @@ function renderPatchbay() {
       { title: 'SIZE_REDUCE_SWAP', meta: `Angle: ${ang.toFixed(1)}°`, state: ang > 85 ? 'locked' : '' },
       { title: 'SHORTEST_VECTOR_SVP', meta: breached ? '‖b₁‖ = 1.0 (90.0°) ✓' : 'Collapse shear to 90°', state: breached ? 'locked' : '' }
     ];
+  } else if (id === 'bsgs') {
+    nodes = [
+      { title: 'BABY_STEP_TABLE', meta: `m=${appState.bsgs.strideM} cyan hops (5ʲ mod 97)`, state: 'locked' },
+      { title: 'INV_STRIDE_FACTOR', meta: '5^(p-1-m) mod 97', state: 'active' },
+      { title: 'GIANT_STEP_ORBIT', meta: `Step i = ${appState.bsgs.giantStep}`, state: breached ? 'locked' : 'active' },
+      { title: 'ORBIT_COLLISION', meta: breached ? 'x = 61 LOCKED ✓' : 'Awaiting intersection', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'bellcore') {
+    nodes = [
+      { title: 'CAPTURE_VALID_SIG', meta: `s = ${c.data.sigValid}`, state: 'locked' },
+      { title: 'INJECT_MOD_Q_GLITCH', meta: `s' = ${c.data.sigFault} (corrupted q)`, state: 'active' },
+      { title: 'EUCLIDEAN_GCD_CLEAVE', meta: 'p = gcd(|s - s\'|, N)', state: breached ? 'locked' : 'active' },
+      { title: 'FACTOR_MODULUS_N', meta: breached ? '3557 × 3571 ✓' : 'Cleave RSA modulus', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'audit') {
+    nodes = [
+      { title: 'PARSE_RIVAL_CLAIM', meta: 'Claimed: Pr(Δx₂=0x8100)=1.0', state: 'active' },
+      { title: 'LIVE_SPECK_SAMPLER', meta: '2,048 real 2-round pairs', state: appState.audit.ranAudit || breached ? 'locked' : 'active' },
+      { title: 'CARRY_DISCREPANCY', meta: appState.audit.ranAudit || breached ? 'Measured: 51.4% (≠100%!)' : 'Measure bit-8 carry runs', state: appState.audit.ranAudit || breached ? 'locked' : '' },
+      { title: 'PUBLISH_CORRECTION', meta: breached ? 'FLAW FALSIFIED ✓' : 'Submit audited bound', state: breached ? 'locked' : '' }
+    ];
   }
 
   host.innerHTML = `<div class="pb-flow">${nodes.map((n, idx) => `
@@ -989,6 +1141,10 @@ function renderPatchbay() {
       else if (id === 'cpa' && idx <= 2) $('btnCpaScan')?.click();
       else if (id === 'cpa' && idx === 3) $('btnCpaLock')?.click();
       else if (id === 'lattice' && idx >= 1) $('btnLatStep')?.click();
+      else if (id === 'bsgs' && idx >= 2) $('btnBsgsStep')?.click();
+      else if (id === 'bellcore' && idx >= 2) $('btnBellCleave')?.click();
+      else if (id === 'audit' && idx <= 2) $('btnRunAudit')?.click();
+      else if (id === 'audit' && idx === 3) $('btnAuditSubmit')?.click();
     });
   });
 }
@@ -1248,6 +1404,44 @@ function executePython() {
         }
       }
     };
+  } else if (id === 'bsgs') {
+    env = {
+      p: c.data.p, g: c.data.g, h: c.data.h,
+      oracle: {
+        submit: x => {
+          oracleQueries = 10;
+          submittedValue = x;
+          appState.bsgs.strideM = 10;
+          appState.bsgs.giantStep = 6;
+          if (modPow(c.data.g, x, c.data.p) === c.data.h) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'bellcore') {
+    env = {
+      N: c.data.N, e: c.data.e, msg: c.data.msg, sig_valid: c.data.sigValid, sig_fault: c.data.sigFault,
+      oracle: {
+        submit: (pVal, qVal) => {
+          oracleQueries = 1;
+          submittedValue = `${pVal} x ${qVal}`;
+          if (pVal > 1 && qVal > 1 && pVal * qVal === c.data.N) {
+            appState.bellcore.cleaved = true;
+            submittedCorrect = true;
+          }
+        }
+      }
+    };
+  } else if (id === 'audit') {
+    env = {
+      oracle: {
+        submit_audit: (claimId, prob) => {
+          oracleQueries = 512;
+          submittedValue = `claim #${claimId}, Pr=${prob.toFixed(3)}`;
+          appState.audit.ranAudit = true;
+          if (claimId === 2 && prob > 0.4 && prob < 0.62) submittedCorrect = true;
+        }
+      }
+    };
   }
 
   const res = runPythonExploit(code, env);
@@ -1315,8 +1509,36 @@ $('btnCinema').addEventListener('click', () => {
   renderAll();
 });
 $('btnCodex').addEventListener('click', () => {
-  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', speck: 'speck', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice' };
+  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', speck: 'speck', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', bellcore: 'bellcore', audit: 'audit' };
   codex.open(topicMap[appState.contractId] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
+});
+$('btnDismissGuide').addEventListener('click', () => {
+  appState.guideDismissed = true;
+  try { localStorage.setItem('nullspace_guide_done', '1'); } catch {}
+  $('firstPlayGuide').classList.add('hidden');
+  audio.playClick(500, 0.06);
+});
+
+// 4-Bus Audio Mixer Popover
+$('btnMix').addEventListener('click', () => {
+  $('mixPopover').classList.toggle('hidden');
+  audio.playClick(540, 0.06);
+});
+const wireMixSlider = (id, labelId, key) => {
+  $(id).addEventListener('input', e => {
+    const v = Number(e.target.value);
+    $(labelId).textContent = `${v}%`;
+    audio.setMix({ [key]: v / 100 });
+  });
+};
+wireMixSlider('mixDrone', 'mixDroneV', 'drone');
+wireMixSlider('mixArp', 'mixArpV', 'arp');
+wireMixSlider('mixRain', 'mixRainV', 'rain');
+wireMixSlider('mixSfx', 'mixSfxV', 'sfx');
+$('btnMixReset').addEventListener('click', () => {
+  const def = { mixDrone: 65, mixArp: 70, mixRain: 45, mixSfx: 85 };
+  Object.entries(def).forEach(([id, v]) => { $(id).value = v; $(id + 'V').textContent = `${v}%`; });
+  audio.setMix({ drone: 0.65, arp: 0.7, rain: 0.45, sfx: 0.85 });
 });
 $('btnSynth').addEventListener('click', () => {
   const on = audio.toggle();

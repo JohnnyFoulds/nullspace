@@ -57,13 +57,26 @@
           <button id="btnDesktopView" class="seg-btn active">RIG</button>
           <button id="btnMobileView" class="seg-btn">POCKET</button>
         </div>
-        <button id="btnSynth" class="btn-synth" title="Toggle procedural cyberpunk Web Audio synth">
+        <button id="btnSynth" class="btn-synth" title="[M] Toggle procedural cyberpunk Web Audio synth">
           <span class="pulse-dot" id="synthDot"></span>
           <span id="synthLabel">SYNTH</span>
         </button>
-        <div id="statusBadge" class="status-badge">[CLR-0 · 0/7]</div>
+        <button id="btnMix" class="btn-ghost-sm" title="Open 4-Bus Audio Mixer">MIX</button>
+        <div id="statusBadge" class="status-badge">[CLR-0 · 0/13]</div>
       </div>
     </header>
+
+    <!-- 4-BUS AUDIO MIXER POPOVER -->
+    <div id="mixPopover" class="mix-popover hidden">
+      <div class="mix-head">
+        <span>4-BUS AUDIO MIXER</span>
+        <button id="btnMixReset" class="btn-ghost-sm">RESET</button>
+      </div>
+      <label class="mix-row"><span>DRONE</span><input type="range" id="mixDrone" min="0" max="100" value="65"/><b id="mixDroneV">65%</b></label>
+      <label class="mix-row"><span>ARP</span><input type="range" id="mixArp" min="0" max="100" value="70"/><b id="mixArpV">70%</b></label>
+      <label class="mix-row"><span>RAIN</span><input type="range" id="mixRain" min="0" max="100" value="45"/><b id="mixRainV">45%</b></label>
+      <label class="mix-row"><span>SFX</span><input type="range" id="mixSfx" min="0" max="100" value="85"/><b id="mixSfxV">85%</b></label>
+    </div>
 
     <!-- MAIN DECK WORKSPACE -->
     <main class="deck-main" id="deckMain">
@@ -107,6 +120,12 @@
           </div>
           <div class="hud-overlay hud-tr">
             <span class="hud-chip" id="hudTelemetry">DRAG TO ORBIT · CLICK 3D NODES</span>
+          </div>
+
+          <!-- Non-Intrusive First-Play 3-Step Guide (Auto-dismissible) -->
+          <div id="firstPlayGuide" class="first-guide hidden">
+            <span><strong>FIRST RUN:</strong> 1) Click any glowing 3D bit switch (or <code>+128..+1</code> below) · 2) Try <strong>⚡ CRIB SHORTCUT</strong> · 3) Click any cyan link for the <strong>CODEX</strong> or switch to <strong>PYTHON 3</strong></span>
+            <button id="btnDismissGuide" class="btn-ghost-sm">GOT IT</button>
           </div>
 
           <!-- Entropy Collapse Progress Strip -->

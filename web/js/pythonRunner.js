@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, gcd } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -113,6 +113,9 @@ function transpilePython(src) {
         );
       }
     }
+
+    // Python `x in dict` / `x in list` check
+    e = e.replace(/\b([a-zA-Z_]\w*)\s+in\s+([a-zA-Z_]\w*)\b/g, '(__has($2, $1))');
 
     // Python boolean literals & operators (outside quotes safely for standard crypto code)
     e = e.replace(/\bTrue\b/g, 'true')
@@ -281,6 +284,10 @@ export function runPythonExploit(code, env) {
   // Standard Python 3 builtins
   const builtins = {
     __tick,
+    __has: (col, item) => (Array.isArray(col) ? col.includes(item) : col instanceof Map ? col.has(item) : Object.prototype.hasOwnProperty.call(col, item)),
+    pow: (a, b, m) => (m === undefined ? Math.pow(a, b) : modPow(a, b, m)),
+    gcd,
+    isqrt: n => Math.floor(Math.sqrt(n)),
     print: (...args) => {
       logs.push(args.map(a => (typeof a === 'object' && a !== null ? JSON.stringify(a) : String(a))).join(' '));
     },
