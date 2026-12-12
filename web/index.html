@@ -30,43 +30,38 @@
           </svg>
         </div>
         <div class="brand-text">
-          <div class="brand-title">NULLSPACE <span class="sys-ver">SYS.VER // 0.1.0-PROTO</span></div>
+          <div class="brand-title">NULLSPACE <span class="sys-ver">OS // 2049</span></div>
           <div class="brand-sub" id="sessionTelemetry">SESSION: OP-01 // GHOST BROADCAST</div>
         </div>
       </div>
 
-      <!-- Contract Mission Selector -->
-      <nav class="contract-strip" aria-label="Contracts">
-        <button class="contract-pill active" data-contract="xor">
-          <span class="pill-code">OP-01</span>
-          <span class="pill-name">Ghost</span>
-        </button>
-        <button class="contract-pill" data-contract="carry">
-          <span class="pill-code">OP-02</span>
-          <span class="pill-name">Carry</span>
-        </button>
-        <button class="contract-pill" data-contract="speck">
-          <span class="pill-code">OP-03</span>
-          <span class="pill-name">Speck 1R</span>
-        </button>
-        <button class="contract-pill" data-contract="trail">
-          <span class="pill-code">OP-04</span>
-          <span class="pill-name">Speck 2R</span>
-        </button>
+      <!-- Compact Campaign Stepper + Ops Map Launcher (Scales cleanly to 7+ contracts & Daily!) -->
+      <nav class="contract-strip" aria-label="Operations">
+        <button id="btnOpsMap" class="btn-ops-map" title="Open New Meridian Operations Map &amp; Rig Upgrades">◈ OPS MAP</button>
+        <div class="op-stepper">
+          <button id="btnPrevOp" class="step-arrow" title="Previous Operation">◂</button>
+          <button id="btnCurrentOp" class="op-current" title="Open Operations Map">
+            <span class="pill-code" id="curOpCode">OP-01</span>
+            <span class="pill-name" id="curOpName">GHOST BROADCAST</span>
+          </button>
+          <button id="btnNextOp" class="step-arrow" title="Next Operation">▸</button>
+        </div>
+        <button id="btnDaily" class="contract-pill daily-pill" title="Today's seeded Speck32/64 bounty">⚡ DAILY</button>
       </nav>
 
       <!-- Right Controls -->
       <div class="top-controls">
         <button id="btnCodex" class="btn-codex" title="Open interactive math &amp; cryptanalysis wiki">CODEX</button>
+        <button id="btnCinema" class="btn-ghost-sm" title="[F] Toggle Full-Width 3D Hologram Cinema Mode">3D [F]</button>
         <div class="segmented" title="Preview adaptive responsive layout">
           <button id="btnDesktopView" class="seg-btn active">RIG</button>
           <button id="btnMobileView" class="seg-btn">POCKET</button>
         </div>
         <button id="btnSynth" class="btn-synth" title="Toggle procedural cyberpunk Web Audio synth">
           <span class="pulse-dot" id="synthDot"></span>
-          <span id="synthLabel">SYNTH: OFF</span>
+          <span id="synthLabel">SYNTH</span>
         </button>
-        <div id="statusBadge" class="status-badge">[ONLINE]</div>
+        <div id="statusBadge" class="status-badge">[CLR-0 · 0/7]</div>
       </div>
     </header>
 
@@ -88,6 +83,10 @@
             <div class="margin-label">// MARGIN NOTE · V.</div>
             <p id="marginNoteText"></p>
           </div>
+          <div id="intelDropCard" class="intel-drop hidden">
+            <div class="intel-drop-head">// DECRYPTED INTEL DROP</div>
+            <p id="intelDropText"></p>
+          </div>
         </div>
       </aside>
 
@@ -107,7 +106,7 @@
             <div class="hud-sub" id="hudObjective"></div>
           </div>
           <div class="hud-overlay hud-tr">
-            <span class="hud-chip" id="hudTelemetry">DRAG TO ORBIT</span>
+            <span class="hud-chip" id="hudTelemetry">DRAG TO ORBIT · CLICK 3D NODES</span>
           </div>
 
           <!-- Entropy Collapse Progress Strip -->

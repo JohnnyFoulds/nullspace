@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -68,15 +68,51 @@ function transpilePython(src) {
       joinIdx = e.search(/(['"])([^'"]*)\1\.join\(/);
     }
 
-    // [expr for v in iterable]
-    e = e.replace(
-      /\[\s*([^\]]+?)\s+for\s+([a-zA-Z_]\w*)\s+in\s+([^\]]+?)\s*\]/g,
-      (_, body, v, iter) =>
-        `Array.from(${transformExpr(iter)}, (${v}) => (${transformExpr(body)}))`
-    );
+    // [expr for v in iterable] — balanced bracket aware (supports fH[i] * fT[i] inside!)
+    if (e.startsWith('[') && e.endsWith(']') && e.includes(' for ')) {
+      const inner = e.slice(1, -1);
+      // Split on top-level ` for ` (depth 0 for brackets/parens)
+      let depth = 0, forPos = -1;
+      for (let i = 0; i < inner.length - 5; i++) {
+        const ch = inner[i];
+        if (ch === '[' || ch === '(') depth++;
+        else if (ch === ']' || ch === ')') depth--;
+        else if (depth === 0 && inner.slice(i, i + 5) === ' for ') {
+          forPos = i;
+          break;
+        }
+      }
+      if (forPos !== -1) {
+        const body = inner.slice(0, forPos).trim();
+        const rest = inner.slice(forPos + 5).trim();
+        const inM = rest.match(/^([a-zA-Z_]\w*)\s+in\s+(.+)$/);
+        if (inM) {
+          e = `Array.from(${transformExpr(inM[2])}, (${inM[1]}) => (${transformExpr(body)}))`;
+        }
+      }
+    }
 
     // Python integer division //
     e = e.replace(/([^/\s]+)\s*\/\/\s*([^/\s]+)/g, 'Math.floor(($1) / ($2))');
+
+    // Python inline ternary: A if COND else B
+    // 1) Parenthesized ternary: (A if COND else B)
+    e = e.replace(
+      /\(([^()]+?)\s+if\s+([^()]+?)\s+else\s+([^()]+?)\)/g,
+      (_, a, cond, b) => `((${transformExpr(cond)}) ? (${transformExpr(a)}) : (${transformExpr(b)}))`
+    );
+    // 2) Full-expression or comma-separated ternary (e.g. x = a if cond else (1 - a), or print(..., "A" if c else "B"))
+    if (/\bif\b/.test(e) && /\belse\b/.test(e) && !/\bfor\b/.test(e)) {
+      const mBare = e.match(/^(.+?)\s+if\s+(.+?)\s+else\s+(.+)$/);
+      if (mBare && !mBare[1].includes(',')) {
+        e = `((${transformExpr(mBare[2])}) ? (${transformExpr(mBare[1])}) : (${transformExpr(mBare[3])}))`;
+      } else {
+        e = e.replace(
+          /(,\s*)([^,]+?)\s+if\s+([^,]+?)\s+else\s+([^,)]+)/g,
+          (_, prefix, a, cond, b) => `${prefix}((${transformExpr(cond)}) ? (${transformExpr(a)}) : (${transformExpr(b)}))`
+        );
+      }
+    }
 
     // Python boolean literals & operators (outside quotes safely for standard crypto code)
     e = e.replace(/\bTrue\b/g, 'true')
@@ -194,10 +230,17 @@ function transpilePython(src) {
       continue;
     }
 
-    // Augmented assignment: +=, -=, ^= etc.
-    const augM = line.match(/^([a-zA-Z_]\w*)\s*([+\-*^&|]=)\s*(.+)$/);
+    // Augmented assignment: +=, -=, *=, /=, ^= etc.
+    const augM = line.match(/^([a-zA-Z_]\w*)\s*([+\-*/^&|]=)\s*(.+)$/);
     if (augM) {
       out.push(`__tick(); ${augM[1]} ${augM[2]} ${transformExpr(augM[3])};`);
+      continue;
+    }
+
+    // List element assignment: arr[idx] = expr
+    const idxAssignM = line.match(/^([a-zA-Z_]\w*\[[^\]]+\])\s*=\s*(.+)$/);
+    if (idxAssignM && !line.includes('==')) {
+      out.push(`__tick(); ${transformExpr(idxAssignM[1])} = ${transformExpr(idxAssignM[2])};`);
       continue;
     }
 
@@ -252,6 +295,9 @@ export function runPythonExploit(code, env) {
     bin: n => '0b' + (n >>> 0).toString(2),
     int: (v, base = 10) => (typeof v === 'string' ? parseInt(v, base) : Math.trunc(v)),
     abs: Math.abs,
+    log2: Math.log2,
+    round: (x, d = 0) => Number(x.toFixed(d)),
+    enumerate: arr => arr.map((v, i) => [i, v]),
     min: (...a) => (Array.isArray(a[0]) ? Math.min(...a[0]) : Math.min(...a)),
     max: (...a) => (Array.isArray(a[0]) ? Math.max(...a[0]) : Math.max(...a)),
     sum: arr => arr.reduce((s, x) => s + x, 0),
@@ -261,6 +307,9 @@ export function runPythonExploit(code, env) {
     rol16,
     speck32_round: speck32Round,
     speck32_inv_round: speck32InvRound,
+    peel_half_transparent: peelHalfTransparentDiff,
+    fwht,
+    walsh_xor_convolve: walshXorConvolve,
     ...env
   };
 

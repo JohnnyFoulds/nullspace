@@ -1,7 +1,7 @@
 // NULLSPACE // Interactive In-World Cryptanalysis Codex (Wiki + Live Visual Sandboxes)
 // Hyperlinked directly from Field Notes & Rigour preprints without leaving the Cyberdeck.
 
-import { ror16, rol16, speck32Round, addWithCarries, hex2, hex4, bin8, bin16 } from './crypto.js';
+import { ror16, rol16, speck32Round, addWithCarries, fwht, hex2, hex4, bin8, bin16 } from './crypto.js';
 
 export const CODEX_ARTICLES = {
   bits: {
@@ -15,7 +15,7 @@ export const CODEX_ARTICLES = {
       <p><strong>Why Hexadecimal?</strong> Eight switches are tedious to read aloud. Split them into two groups of 4 switches (<em>nibbles</em>): each 4-bit group is a single hex digit <code>0–9, A–F</code>. That's all <code>0x5A</code> means: left nibble <code>5</code> (<code>0101</code>), right nibble <code>A = 10</code> (<code>1010</code>).</p>
     `,
     rigour: `
-      <p>An 8-bit word represents $x = \\sum_{i=0}^{7} b_i 2^i \\in \\{0, \\dots, 255\\}$ with $b_i \\in \\{0,1\\}$. Grouping into base $2^4 = 16$ gives a bijection between 4-bit vectors $\\mathbb{F}_2^4$ and hex symbols $\\{0, \\dots, \\text{F}\\}$, making bitwise masks immediately legible without base conversion.</p>
+      <p>An 8-bit word represents <code>x = ∑ bᵢ · 2ⁱ ∈ {0, …, 255}</code> with <code>bᵢ ∈ {0, 1}</code>. Grouping into base <code>2⁴ = 16</code> gives a bijection between 4-bit vectors <code>𝔽₂⁴</code> and hex digits <code>0–F</code>, making bitwise masks immediately legible without base conversion.</p>
     `,
     links: ['xor', 'mod', 'rotate'],
     sandbox: 'bits'
@@ -32,10 +32,27 @@ export const CODEX_ARTICLES = {
       <p>Think of the second input as a <strong>flip instruction</strong>: <code>1</code> flips the switch, <code>0</code> leaves it alone. Flipping the same switches twice always restores the exact starting state—which is why <code>(M ^ K) ^ K == M</code>, and why knowing one letter of a message immediately exposes a reused mask.</p>
     `,
     rigour: `
-      <p>On $\\mathbb{F}_2^n$, bitwise XOR is vector addition modulo 2. Every element has order 2 ($k \\oplus k = 0$), so $x \\mapsto x \\oplus k$ is an involution. Crucially, XOR differences are invariant under key addition: $(x \\oplus k) \\oplus (x' \\oplus k) = x \\oplus x'$.</p>
+      <p>On <code>𝔽₂ⁿ</code>, bitwise XOR is vector addition modulo 2. Every element has order 2 (<code>k ⊕ k = 0</code>), so <code>x ↦ x ⊕ k</code> is an involution. Crucially, XOR differences are invariant under key addition: <code>(x ⊕ k) ⊕ (x' ⊕ k) = x ⊕ x'</code>.</p>
     `,
-    links: ['bits', 'carries', 'speck'],
+    links: ['bits', 'carries', 'speck', 'stream'],
     sandbox: 'xor'
+  },
+
+  stream: {
+    id: 'stream',
+    tier: 'FOUNDATION',
+    title: 'Stream Splitting (Repeating XOR)',
+    source: 'BOOK 0 · MATHEMAGICS · COSET DECOMPOSITION',
+    summary: 'Break one 65,536-key puzzle into two independent 256-key puzzles by separating alternating bytes.',
+    intuition: `
+      <p>When a cipher repeats a 2-byte key <code>(K0, K1)</code>, testing all pairs takes <code>256 × 256 = 65,536</code> guesses.</p>
+      <p>Instead, pull every <strong>even byte</strong> (<code>0, 2, 4…</code>) into one lane and every <strong>odd byte</strong> (<code>1, 3, 5…</code>) into another. Now each lane is just a simple 1-byte XOR puzzle! You just turned multiplication (<code>256 × 256</code>) into addition (<code>256 + 256</code>).</p>
+    `,
+    rigour: `
+      <p>For period <code>d</code>, indices partition into <code>d</code> cosets of <code>dℤ</code>. Because each coset is encrypted by a single constant key byte <code>kⱼ</code>, the joint entropy decomposes additively across cosets, collapsing brute-force cost from <code>2⁸ᵈ</code> to <code>d · 2⁸</code>.</p>
+    `,
+    links: ['bits', 'xor', 'mod'],
+    sandbox: 'stream'
   },
 
   mod: {
@@ -49,7 +66,7 @@ export const CODEX_ARTICLES = {
       <p>In Python, <code>(a + b) &amp; 0xFFFF</code> is the fast hardware way to write <code>(a + b) % 65536</code>.</p>
     `,
     rigour: `
-      <p>Modular addition defines the cyclic group $(\\mathbb{Z}_{2^w}, +)$. Unlike XOR $(\\mathbb{F}_2^w, \\oplus)$, addition modulo $2^w$ couples bit positions via carry propagation—making the interaction between $+$ and $\\oplus$ the algebraic engine of ARX ciphers.</p>
+      <p>Modular addition defines the cyclic group <code>(ℤ_{2ʷ}, +)</code>. Unlike XOR <code>(𝔽₂ʷ, ⊕)</code>, addition modulo <code>2ʷ</code> couples bit positions via carry propagation—making the interaction between <code>+</code> and <code>⊕</code> the algebraic engine of ARX ciphers.</p>
     `,
     links: ['bits', 'carries', 'speck'],
     sandbox: 'mod'
@@ -66,7 +83,7 @@ export const CODEX_ARTICLES = {
       <p><strong>The Cryptanalyst's Crack:</strong> Flipping the very highest bit (<code>0x80</code> in 8-bit, <code>0x8000</code> in 16-bit) has <em>no higher bit to carry into</em>—any carry falls straight off the odometer! That means an MSB difference passes through modular addition with <strong>100% probability</strong>.</p>
     `,
     rigour: `
-      <p>For $\\Delta = 2^{w-1}$, $((a \\oplus \\Delta) + b) \\bmod 2^w = ((a + b) \\bmod 2^w) \\oplus \\Delta$ identically for all $a, b \\in \\mathbb{Z}_{2^w}$. Hence $\\mathrm{xdp}^+(2^{w-1}, 0 \\to 2^{w-1}) = 1$, whereas single-bit differences at position $i &lt; w-1$ satisfy $\\mathrm{xdp}^+(2^i, 0 \\to 2^i) = 1/2$.</p>
+      <p>For <code>Δ = 2^(w−1)</code>, <code>((a ⊕ Δ) + b) mod 2ʷ = ((a + b) mod 2ʷ) ⊕ Δ</code> identically for all <code>a, b ∈ ℤ_{2ʷ}</code>. Hence <code>xdp⁺(2^(w−1), 0 → 2^(w−1)) = 1</code>, whereas single-bit differences at position <code>i &lt; w−1</code> satisfy <code>xdp⁺(2ⁱ, 0 → 2ⁱ) = 1/2</code>.</p>
     `,
     links: ['mod', 'xor', 'speck', 'multiround'],
     sandbox: 'carries'
@@ -83,7 +100,7 @@ export const CODEX_ARTICLES = {
       <p>Speck32/64 rotates <code>x</code> right by <strong>7</strong> (<code>ROR7</code>) and <code>y</code> left by <strong>2</strong> (<code>ROL2</code>) every round. Notice a sneaky synergy with the Silent Top Bit: rotating <code>0x0040</code> right by 7 lands it squarely on <code>0x8000</code> (the zero-carry top bit!).</p>
     `,
     rigour: `
-      <p>Bit rotation $\\mathrm{ROR}_r : \\mathbb{F}_2^w \\to \\mathbb{F}_2^w$ is a linear bijection preserving Hamming weight and XOR differences: $\\mathrm{ROR}_r(x \\oplus x') = \\mathrm{ROR}_r(x) \\oplus \\mathrm{ROR}_r(x')$. Choosing coprime shifts $(\\alpha, \\beta) = (7, 2)$ achieves full diffusion across 16-bit words within a few rounds.</p>
+      <p>Bit rotation <code>RORᵣ : 𝔽₂ʷ → 𝔽₂ʷ</code> is a linear bijection preserving Hamming weight and XOR differences: <code>RORᵣ(x ⊕ x') = RORᵣ(x) ⊕ RORᵣ(x')</code>. Choosing coprime shifts <code>(α, β) = (7, 2)</code> achieves full diffusion across 16-bit words within a few rounds.</p>
     `,
     links: ['bits', 'carries', 'speck'],
     sandbox: 'rotate'
@@ -100,10 +117,44 @@ export const CODEX_ARTICLES = {
       <p>Because the round key only enters via XOR, 1 round is completely transparent when you know a plaintext/ciphertext pair—and even across many rounds, the <strong>last round is half-transparent</strong> to differences.</p>
     `,
     rigour: `
-      <p>One round maps $(x, y) \\mapsto (x', y')$ where $x' = ((\\mathrm{ROR}_7(x) + y) \\bmod 2^{16}) \\oplus k$ and $y' = \\mathrm{ROL}_2(y) \\oplus x'$. Every step is cleanly invertible given $k$, and the key-averaging recursion in Paper 1 computes exact last-round transition distributions over 16-bit slices.</p>
+      <p>One round maps <code>(x, y) ↦ (x', y')</code> where <code>x' = ((ROR₇(x) + y) mod 2¹⁶) ⊕ k</code> and <code>y' = ROL₂(y) ⊕ x'</code>. Every step is cleanly invertible given <code>k</code>, and the key-averaging recursion in Paper 1 computes exact last-round transition distributions over 16-bit slices.</p>
     `,
-    links: ['xor', 'carries', 'rotate', 'multiround'],
+    links: ['xor', 'carries', 'rotate', 'bayes', 'multiround'],
     sandbox: 'speck'
+  },
+
+  bayes: {
+    id: 'bayes',
+    tier: 'OPERATIVE',
+    title: 'Bayes Log-Likelihood Ratio (LLR)',
+    source: 'BOOK I CH. 12 · PAPER 1 (ToSC)',
+    summary: 'Add up tiny pieces of evidence in bits until real cipher traffic rises unmistakably above random noise.',
+    intuition: `
+      <p>Suppose a real 4-round Speck output bit is <code>1</code> with probability <code>96%</code>, while random noise is <code>50%</code>. Seeing a single <code>1</code> makes "REAL" almost twice as likely (<code>log₂(0.96 / 0.50) ≈ +0.94 bits</code> of evidence).</p>
+      <p>Seeing a <code>0</code> strongly favors "RANDOM" (<code>log₂(0.04 / 0.50) ≈ -3.64 bits</code>). Add these bit-scores across 24 pairs: real channels skyrocket above <code>+100 bits</code> while decoys plunge below <code>-200 bits</code>!</p>
+    `,
+    rigour: `
+      <p>By the Neyman–Pearson lemma, the optimal decision statistic between distributions <code>P_real</code> and <code>P_rand</code> is the log-likelihood ratio <code>LLR(x) = ∑ log₂(P_real(xᵢ) / P_rand(xᵢ))</code>. Paper 1 computes exact last-round transition probabilities to benchmark neural distinguishers against this Bayes-optimal ceiling.</p>
+    `,
+    links: ['speck', 'walsh', 'multiround'],
+    sandbox: 'bayes'
+  },
+
+  walsh: {
+    id: 'walsh',
+    tier: 'FRONTIER',
+    title: 'Walsh–Hadamard Transform (FWHT)',
+    source: 'PAPER 2 · LEAN 4 WALSHREC · SEED 79500',
+    summary: 'Score every candidate key simultaneously via XOR-convolution in O(N log N) time.',
+    intuition: `
+      <p>Think of <strong>FWHT</strong> as the binary cousin of the Fourier transform. Instead of sine waves, it decomposes any array of numbers into <code>+1 / -1</code> parity waves.</p>
+      <p><strong>Why Cryptanalysts Love It:</strong> Scoring all <code>N</code> keys against a template via XOR (<code>S[k] = sum H[c] * T[c ^ k]</code>) normally takes <code>N²</code> steps. In the Walsh domain, XOR-convolution becomes simple <strong>element-by-element multiplication</strong>! Transform both arrays, multiply, transform back—exact same answer, exponentially faster.</p>
+    `,
+    rigour: `
+      <p>For <code>f, g : 𝔽₂ⁿ → ℝ</code>, the Walsh–Hadamard transform <code>f̂(u) = ∑ (−1)^⟨u,x⟩ f(x)</code> diagonalises XOR-convolution: <code>FWHT(f ⊛_⊕ g) = FWHT(f) ⊙ FWHT(g)</code>. Since FWHT is self-inverse up to <code>2⁻ⁿ</code>, exact Bayesian key ranking runs in <code>O(n · 2ⁿ)</code> rather than <code>O(4ⁿ)</code>.</p>
+    `,
+    links: ['xor', 'bayes', 'multiround'],
+    sandbox: 'walsh'
   },
 
   multiround: {
@@ -117,14 +168,14 @@ export const CODEX_ARTICLES = {
       <p><strong>Deep Frontier:</strong> Scaling this idea with Walsh–Hadamard fast transforms (FWHT), Bayesian key-ranking, and pair-folding data halving unlocks real <strong>14-round Speck32/64 key recovery</strong>—your endgame Black Vault contract.</p>
     `,
     rigour: `
-      <p>Under Markov independence, an $r$-round differential characteristic holds with probability $\\prod_{i=1}^r \\mathrm{xdp}^+(\\Delta_{i-1} \\to \\Delta_i)$. For 14-round Speck32/64, Bayesian key recommendation in the Walsh domain converts score accumulation into fast XOR-convolution, audited alongside 22 kernel-only Lean 4 algebraic proofs.</p>
+      <p>Under Markov independence, an <code>r</code>-round differential characteristic holds with probability <code>∏ xdp⁺(Δᵢ₋₁ → Δᵢ)</code>. For 14-round Speck32/64, Bayesian key recommendation in the Walsh domain converts score accumulation into fast XOR-convolution, audited alongside 22 kernel-only Lean 4 algebraic proofs.</p>
     `,
     links: ['carries', 'speck'],
     sandbox: 'multiround'
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'mod', 'carries', 'rotate', 'speck', 'multiround'];
+export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'rotate', 'speck', 'bayes', 'walsh', 'multiround'];
 
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
@@ -134,12 +185,15 @@ export class CodexController {
     this.audio = audio;
     this.activeId = 'bits';
     this.depth = 'intuition'; // 'intuition' | 'rigour'
+    this.viewMode = 'article'; // 'article' | 'graph'
+    this.solvedMap = {};
 
     // Per-sandbox interactive states
     this.sb = {
       bitsVal: 0x5a,
-      xorM: 0x4e, // 'N'
+      xorM: 0x4e,
       xorK: 0x5a,
+      streamSplit: false,
       modA: 11,
       modB: 9,
       carryA: 0x57,
@@ -151,6 +205,10 @@ export class CodexController {
       speckY: 0x694c,
       speckK: 0x1918,
       speckDx: 0x0040,
+      bayesP: 0.92,
+      bayesOnes: 18,
+      walshH: [1, 0, 5, 1, 0, 2, 1, 0],
+      walshT: [3, 0, 1, 0, 0, 0, 0, 0],
       frontierRounds: 2
     };
 
@@ -169,6 +227,10 @@ export class CodexController {
             <span class="codex-subtitle">Interactive Concept Wiki &amp; Visual Sandboxes</span>
           </div>
           <div class="codex-head-right">
+            <div class="segmented">
+              <button id="cxViewArticle" class="seg-btn active">ARTICLE</button>
+              <button id="cxViewGraph" class="seg-btn">CONSTELLATION</button>
+            </div>
             <div class="segmented">
               <button id="cxIntuition" class="seg-btn active">INTUITION</button>
               <button id="cxRigour" class="seg-btn">RIGOUR</button>
@@ -190,6 +252,16 @@ export class CodexController {
       if (e.target === overlay) this.close();
     });
     overlay.querySelector('#cxClose').addEventListener('click', () => this.close());
+    overlay.querySelector('#cxViewArticle').addEventListener('click', () => {
+      this.viewMode = 'article';
+      this.audio?.playClick(500, 0.06);
+      this.render();
+    });
+    overlay.querySelector('#cxViewGraph').addEventListener('click', () => {
+      this.viewMode = 'graph';
+      this.audio?.playClick(640, 0.08);
+      this.render();
+    });
     overlay.querySelector('#cxIntuition').addEventListener('click', () => {
       this.depth = 'intuition';
       this.audio?.playClick(480, 0.06);
@@ -207,12 +279,25 @@ export class CodexController {
     });
   }
 
-  open(articleId = 'bits', depth = null) {
+  open(articleId = 'bits', depth = null, solvedMap = null) {
     if (CODEX_ARTICLES[articleId]) this.activeId = articleId;
     if (depth) this.depth = depth;
+    if (solvedMap) this.solvedMap = solvedMap;
+    this.viewMode = 'article';
     this.overlay.classList.remove('hidden');
     this.audio?.playClick(560, 0.09);
     this.render();
+  }
+
+  isConceptMastered(id) {
+    const s = this.solvedMap || {};
+    if (id === 'bits' || id === 'xor') return Boolean(s.xor);
+    if (id === 'stream') return Boolean(s.stream);
+    if (id === 'mod' || id === 'carries') return Boolean(s.carry);
+    if (id === 'rotate' || id === 'speck') return Boolean(s.speck);
+    if (id === 'bayes') return Boolean(s.bayes);
+    if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
+    return false;
   }
 
   close() {
@@ -222,6 +307,8 @@ export class CodexController {
 
   render() {
     const art = CODEX_ARTICLES[this.activeId];
+    this.overlay.querySelector('#cxViewArticle').classList.toggle('active', this.viewMode === 'article');
+    this.overlay.querySelector('#cxViewGraph').classList.toggle('active', this.viewMode === 'graph');
     this.overlay.querySelector('#cxIntuition').classList.toggle('active', this.depth === 'intuition');
     this.overlay.querySelector('#cxRigour').classList.toggle('active', this.depth === 'rigour');
 
@@ -230,12 +317,13 @@ export class CodexController {
     sb.innerHTML = CODEX_ORDER.map((id, idx) => {
       const a = CODEX_ARTICLES[id];
       const active = id === this.activeId;
-      const tierCls = a.tier === 'FRONTIER' ? 'tier-frontier' : a.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
+      const mastered = this.isConceptMastered(id);
+      const tierCls = mastered ? 'tier-op' : a.tier === 'FRONTIER' ? 'tier-frontier' : a.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
       return `
         <button class="cx-nav-item ${active ? 'active' : ''}" data-cx-id="${id}">
           <div class="cx-nav-top">
-            <span class="cx-nav-num">0${idx + 1}</span>
-            <span class="cx-tier ${tierCls}">${a.tier}</span>
+            <span class="cx-nav-num">${String(idx + 1).padStart(2, '0')}</span>
+            <span class="cx-tier ${tierCls}">${mastered ? 'MASTERED ✓' : a.tier}</span>
           </div>
           <div class="cx-nav-title">${a.title}</div>
         </button>
@@ -245,13 +333,17 @@ export class CodexController {
     sb.querySelectorAll('[data-cx-id]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.activeId = btn.dataset.cxId;
+        this.viewMode = 'article';
         this.audio?.playClick(500, 0.06);
         this.render();
       });
     });
 
-    // Main article + live interactive sandbox
     const pane = this.overlay.querySelector('#codexArticle');
+    if (this.viewMode === 'graph') {
+      this.renderConstellationGraph(pane);
+      return;
+    }
     const relatedHtml = art.links
       .map(id => {
         const target = CODEX_ARTICLES[id];
@@ -574,6 +666,173 @@ export class CodexController {
         this.audio?.playClick(420 + this.sb.frontierRounds * 60, 0.08);
         this.renderSandbox('multiround', mount);
       });
+    } else if (kind === 'stream') {
+      const split = this.sb.streamSplit;
+      const bytes = Array.from('MERIDIAN').map((ch, i) => ({
+        idx: i,
+        ch,
+        even: i % 2 === 0,
+        hex: hex2(ch.charCodeAt(0) ^ (i % 2 === 0 ? 0x5a : 0x3c))
+      }));
+      const renderChip = b => `<span class="cx-mini-bit ${b.even ? 'on' : 'amber'}" style="padding:0 6px;width:auto;">${b.hex}</span>`;
+      mount.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span class="mono-dim">${split ? 'DECOMPOSED: 2 independent 1-byte streams (256 + 256)' : 'INTERLEAVED: alternating K0 / K1 (256 × 256 = 65,536)'}</span>
+          <button class="btn-amber-sm" id="cxToggleSplit">${split ? 'RE-INTERLEAVE' : '⚡ SPLIT STREAMS'}</button>
+        </div>
+        ${
+          split
+            ? `<div style="display:flex;flex-direction:column;gap:6px;">
+                 <div style="display:flex;align-items:center;gap:6px;"><span class="cx-xor-lbl">EVEN K0</span><div style="display:flex;gap:5px;flex-wrap:wrap;">${bytes.filter(b => b.even).map(renderChip).join('')}</div></div>
+                 <div style="display:flex;align-items:center;gap:6px;"><span class="cx-xor-lbl">ODD  K1</span><div style="display:flex;gap:5px;flex-wrap:wrap;">${bytes.filter(b => !b.even).map(renderChip).join('')}</div></div>
+               </div>`
+            : `<div style="display:flex;gap:5px;flex-wrap:wrap;">${bytes.map(renderChip).join('')}</div>`
+        }
+      `;
+      mount.querySelector('#cxToggleSplit').addEventListener('click', () => {
+        this.sb.streamSplit = !this.sb.streamSplit;
+        this.audio?.playClick(this.sb.streamSplit ? 680 : 380, 0.09);
+        this.renderSandbox('stream', mount);
+      });
+    } else if (kind === 'bayes') {
+      const p = this.sb.bayesP;
+      const ones = this.sb.bayesOnes;
+      const zeros = 24 - ones;
+      const llr = ones * Math.log2(p / 0.5) + zeros * Math.log2((1 - p) / 0.5);
+      mount.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <label class="cx-slider-row">
+            <span>Model Pr(bit=1 | real): <strong style="color:var(--cyan)">${Math.round(p * 100)}%</strong></span>
+            <input type="range" min="55" max="99" value="${Math.round(p * 100)}" id="cxBayesP" />
+          </label>
+          <label class="cx-slider-row">
+            <span>Observed 1s in 24 pairs: <strong style="color:var(--amber)">${ones} / 24</strong></span>
+            <input type="range" min="0" max="24" value="${ones}" id="cxBayesOnes" />
+          </label>
+        </div>
+        <div class="eq-box" style="margin-top:8px;">
+          LLR = <strong style="color:${llr > 0 ? 'var(--emerald)' : 'var(--crimson)'}">${llr >= 0 ? '+' : ''}${llr.toFixed(2)} bits</strong>
+          &nbsp;→&nbsp; VERDICT: <strong>${llr > 0 ? 'REAL CIPHER SIGNAL' : 'RANDOM DECOY NOISE'}</strong>
+        </div>
+      `;
+      mount.querySelector('#cxBayesP').addEventListener('input', e => {
+        this.sb.bayesP = Number(e.target.value) / 100;
+        this.renderSandbox('bayes', mount);
+      });
+      mount.querySelector('#cxBayesOnes').addEventListener('input', e => {
+        this.sb.bayesOnes = Number(e.target.value);
+        this.renderSandbox('bayes', mount);
+      });
+    } else if (kind === 'walsh') {
+      // Live 8-point FWHT XOR-convolution playground!
+      const H = this.sb.walshH;
+      const T = this.sb.walshT;
+      const fH = fwht(H);
+      const fT = fwht(T);
+      const prod = fH.map((v, i) => v * fT[i]);
+      const S = fwht(prod).map(v => v / 8);
+      const peak = S.indexOf(Math.max(...S));
+
+      mount.innerHTML = `
+        <div class="mono-dim" style="margin-bottom:6px;">Click any bucket of H[0..7] to shift the hidden key peak — FWHT computes all 8 XOR-convolution scores at once:</div>
+        <div class="bit-row">
+          ${H.map((val, idx) => `<button class="bit-switch ${val >= 4 ? 'amber' : val > 0 ? 'on' : ''}" data-wh="${idx}">
+            <span class="bit-val">${val}</span><span class="bit-wt">H[${idx}]</span>
+          </button>`).join('')}
+        </div>
+        <div class="cx-readout-grid">
+          <div class="cx-stat"><span>FWHT(H) [0..3]</span><strong>${fH.slice(0, 4).join(', ')}</strong></div>
+          <div class="cx-stat"><span>SCORES S[0..3]</span><strong>${S.slice(0, 4).map(v => v.toFixed(0)).join(', ')}</strong></div>
+          <div class="cx-stat"><span>SCORES S[4..7]</span><strong>${S.slice(4, 8).map(v => v.toFixed(0)).join(', ')}</strong></div>
+          <div class="cx-stat"><span>RECOVERED PEAK k</span><strong style="color:var(--emerald)">k = ${peak} (S=${S[peak].toFixed(0)})</strong></div>
+        </div>
+      `;
+      mount.querySelectorAll('[data-wh]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.wh);
+          this.sb.walshH = [1, 0, 1, 0, 1, 0, 0, 1];
+          this.sb.walshH[i] = 6;
+          this.audio?.playClick(440 + i * 50, 0.08);
+          this.renderSandbox('walsh', mount);
+        });
+      });
     }
+  }
+
+  renderConstellationGraph(pane) {
+    const pos = {
+      bits: [75, 155],
+      xor: [195, 85],
+      mod: [195, 230],
+      stream: [325, 48],
+      rotate: [325, 145],
+      carries: [325, 240],
+      speck: [455, 155],
+      bayes: [580, 90],
+      multiround: [580, 225],
+      walsh: [695, 155]
+    };
+    const shortLabels = {
+      bits: 'Bits & Hex',
+      xor: 'XOR Mask',
+      mod: 'Mod Clock',
+      stream: 'Stream Split',
+      rotate: 'Rotations',
+      carries: 'Carries / MSB',
+      speck: 'Speck32/64',
+      bayes: 'Bayes LLR',
+      multiround: 'Multi-Round',
+      walsh: 'Walsh FWHT'
+    };
+    const edges = [
+      ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'rotate'],
+      ['mod', 'carries'], ['rotate', 'speck'], ['carries', 'speck'], ['xor', 'speck'],
+      ['speck', 'bayes'], ['speck', 'multiround'], ['bayes', 'walsh'], ['multiround', 'walsh']
+    ];
+
+    const linesSvg = edges.map(([a, b]) => {
+      const [x1, y1] = pos[a], [x2, y2] = pos[b];
+      const lit = this.isConceptMastered(a) && this.isConceptMastered(b);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${lit ? '#10B981' : 'rgba(0,240,255,0.28)'}" stroke-width="${lit ? 2.2 : 1.3}" />`;
+    }).join('');
+
+    const nodesSvg = CODEX_ORDER.map(id => {
+      const [x, y] = pos[id];
+      const art = CODEX_ARTICLES[id];
+      const mastered = this.isConceptMastered(id);
+      const col = mastered ? '#10B981' : art.tier === 'FRONTIER' ? '#FFB020' : '#00F0FF';
+      const label = shortLabels[id] || art.title;
+      return `
+        <g class="cx-graph-node" data-gnode="${id}" style="cursor:pointer;">
+          <circle cx="${x}" cy="${y}" r="18" fill="rgba(7,15,28,0.92)" stroke="${col}" stroke-width="2.2"/>
+          <circle cx="${x}" cy="${y}" r="5" fill="${col}"/>
+          <text x="${x}" y="${y + 32}" text-anchor="middle" fill="${col}" font-size="11" font-family="monospace" font-weight="700">${label}</text>
+        </g>
+      `;
+    }).join('');
+
+    pane.innerHTML = `
+      <div class="cx-art-meta">
+        <span class="source-chip" style="margin:0">NULLSPACE KNOWLEDGE CONSTELLATION</span>
+        <span class="mono-dim">CLICK ANY STAR NODE TO OPEN ITS PLAYGROUND</span>
+      </div>
+      <h2 class="cx-art-title">From Light Switches to 14-Round Walsh Cryptanalysis</h2>
+      <p class="cx-art-summary">Mastered concepts ignite emerald as you breach campaign contracts. Amber nodes mark frontier research.</p>
+      <div class="cx-sandbox-card" style="padding:10px;overflow-x:auto;">
+        <svg viewBox="0 0 775 305" width="100%" style="min-width:540px;display:block;">
+          ${linesSvg}
+          ${nodesSvg}
+        </svg>
+      </div>
+    `;
+
+    pane.querySelectorAll('[data-gnode]').forEach(g => {
+      g.addEventListener('click', () => {
+        this.activeId = g.dataset.gnode;
+        this.viewMode = 'article';
+        this.audio?.playClick(580, 0.08);
+        this.render();
+      });
+    });
   }
 }

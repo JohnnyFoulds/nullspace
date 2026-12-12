@@ -1,27 +1,40 @@
-// NULLSPACE // Main Cyberdeck Controller (Zero-Bloat Native ESM)
+// NULLSPACE // Full 7-Contract Cyberpunk Cryptanalysis Deck + Daily Zero-Day Bounty
 import { VaultScene3D } from './scene3d.js';
 import { CyberAudioEngine } from './audio.js';
 import { SignalOscilloscope } from './oscilloscope.js';
-import { CONTRACTS } from './contracts.js';
+import { CONTRACTS, CONTRACT_ORDER, buildDailyContract } from './contracts.js';
 import {
   ror16,
   speck32Round,
   addWithCarries,
   exactAddDiffProbability8,
   scoreSpeck2Candidates,
+  SPECK4_BIT_PROBS,
+  computeChannelBayesLLR,
+  fwht,
+  walshXorConvolve,
   hex2,
   hex4,
   bin8
 } from './crypto.js';
 import { runPythonExploit } from './pythonRunner.js';
 import { CodexController } from './codex.js';
+import { OpsMapModal, getOperativeRank } from './opsModal.js';
+
+const TODAY_STR = new Date().toISOString().slice(0, 10);
+const DAILY_CONTRACT = buildDailyContract(TODAY_STR);
+
+function getContract(id) {
+  return id === 'daily' ? DAILY_CONTRACT : CONTRACTS[id];
+}
 
 function loadSavedClearance() {
+  const base = { xor: false, stream: false, carry: false, speck: false, trail: false, bayes: false, walsh: false, daily: false };
   try {
-    const raw = localStorage.getItem('nullspace_solved_v1');
-    if (raw) return { xor: false, carry: false, speck: false, trail: false, ...JSON.parse(raw) };
+    const raw = localStorage.getItem('nullspace_solved_v2');
+    if (raw) return { ...base, ...JSON.parse(raw) };
   } catch {}
-  return { xor: false, carry: false, speck: false, trail: false };
+  return base;
 }
 
 const appState = {
@@ -29,20 +42,29 @@ const appState = {
   paperMode: 'field',
   workbenchMode: 'patchbay',
   pocketPreview: false,
+  cinemaMode: false,
   mobileTab: 'probe',
   solved: loadSavedClearance(),
   lastScores: {},
 
   xor: { mask: 0x00, cribUsed: false, queries: 0 },
+  stream: { isSplit: false, k0: 0x00, k1: 0x00, queries: 0 },
   carry: { probeBit: 0, probes: 1 },
   speck: { computedPre: false, recoveredKey: null, diffPulse: false },
+  daily: { computedPre: false, recoveredKey: null },
   trail: { pairCount: 0, scores: new Array(32).fill(0), selectedIdx: null },
+  bayes: { activeCh: 0, tags: [null, null, null, null, null, null] },
+  walsh: { stage: 0, scores: null, fProd: null, peakKey: null },
 
   pythonBuffers: {
     xor: CONTRACTS.xor.starterPython,
+    stream: CONTRACTS.stream.starterPython,
     carry: CONTRACTS.carry.starterPython,
     speck: CONTRACTS.speck.starterPython,
-    trail: CONTRACTS.trail.starterPython
+    trail: CONTRACTS.trail.starterPython,
+    bayes: CONTRACTS.bayes.starterPython,
+    walsh: CONTRACTS.walsh.starterPython,
+    daily: DAILY_CONTRACT.starterPython
   }
 };
 
@@ -51,8 +73,9 @@ const appEl = $('app');
 const audio = new CyberAudioEngine();
 const osc = new SignalOscilloscope($('oscCanvas'));
 const codex = new CodexController(audio);
+const opsModal = new OpsMapModal(audio, id => switchContract(id));
 
-// Direct 3D Raycast Interactions: click glowing 3D prisms & key towers right in the Three.js scene!
+// Direct 3D Raycast Interactions
 const scene3d = new VaultScene3D($('threeContainer'), {
   onObjectHover: info => {
     const chip = $('hudTelemetry');
@@ -68,14 +91,22 @@ const scene3d = new VaultScene3D($('threeContainer'), {
     if (!info) return;
     if (info.kind === 'xor-bit' && appState.contractId === 'xor') {
       toggleXorBit(info.bitIndex);
+    } else if (info.kind === 'stream-lane' && appState.contractId === 'stream') {
+      appState.stream.isSplit = true;
+      audio.playClick(info.lane === 0 ? 520 : 660, 0.1);
+      logTerminal(`> [3D HELIX] Split into ${info.lane === 0 ? 'EVEN (K0)' : 'ODD (K1)'} stream!`);
+      renderAll();
     } else if (info.kind === 'carry-bit' && appState.contractId === 'carry') {
       selectCarryBit(info.bitIndex);
     } else if (info.kind === 'trail-tower' && appState.contractId === 'trail') {
       appState.trail.selectedIdx = info.index;
       audio.playClick(420 + info.index * 16, 0.08);
       const s = appState.trail.scores[info.index] || 0;
-      const n = appState.trail.pairCount;
-      logTerminal(`> [3D RAYCAST] Selected tower #${info.index} -> k₁ = ${info.kHex} (score: ${s}/${n})`);
+      logTerminal(`> [3D RAYCAST] Tower #${info.index} -> k₁ = ${info.kHex} (${s}/${appState.trail.pairCount})`);
+      renderAll();
+    } else if (info.kind === 'bayes-ch' && appState.contractId === 'bayes') {
+      appState.bayes.activeCh = info.index;
+      audio.playClick(500 + info.index * 45, 0.09);
       renderAll();
     }
   }
@@ -90,7 +121,7 @@ function logTerminal(lines, clear = false) {
 
 function saveClearance() {
   try {
-    localStorage.setItem('nullspace_solved_v1', JSON.stringify(appState.solved));
+    localStorage.setItem('nullspace_solved_v2', JSON.stringify(appState.solved));
   } catch {}
 }
 
@@ -102,13 +133,12 @@ function markBreached(contractId, score) {
   scene3d.triggerBreachFlash();
   osc.setState(1, 1.0);
   if (!wasSolved) audio.playBreachChord();
-  else audio.playClick(880, 0.25);
-
-  document.querySelectorAll('.contract-pill').forEach(btn => {
-    btn.classList.toggle('solved', Boolean(appState.solved[btn.dataset.contract]));
-  });
+  else audio.playClick(880, 0.22);
 }
 
+// ============================================================================
+// CONTRACT ACTION HELPERS
+// ============================================================================
 function toggleXorBit(b) {
   const c = CONTRACTS.xor;
   appState.xor.mask ^= 1 << b;
@@ -118,9 +148,8 @@ function toggleXorBit(b) {
   if (appState.xor.mask === c.data.secretKey) {
     markBreached('xor', { queries: appState.xor.queries, ops: appState.xor.queries, lines: 3 });
     logTerminal([
-      `> XOR mask ${hex2(c.data.secretKey)} applied to 10-byte beacon`,
-      `> Plaintext recovered: "${c.data.plaintext}"`,
-      `> [LOCK BREACHED] Self-canceling mask verified!`
+      `> XOR mask ${hex2(c.data.secretKey)} decoded: "${c.data.plaintext}"`,
+      `> [LOCK BREACHED] Module unlocked: ${c.rewardModule}`
     ]);
   }
   renderAll();
@@ -158,48 +187,92 @@ function fireTrailBatch(addCount) {
   const bestKey = ((bestIdx << 9) | c.lowMask) & 0xffff;
   logTerminal([
     `> Fired ${nextCount} chosen Speck32/64 pairs (Δx₀ = 0x0040) across 32 candidate towers`,
-    `> Leading peak: tower #${bestIdx} (${hex4(bestKey)}) = ${maxS}/${nextCount} (${Math.round((maxS / nextCount) * 100)}%)` +
-      (ties > 1 ? ` · [${ties} tied — fire more pairs to separate!]` : ` · [UNIQUE PEAK ISOLATED!]`)
+    `> Leading spire: #${bestIdx} (${hex4(bestKey)}) = ${maxS}/${nextCount}` +
+      (ties > 1 ? ` · [${ties} tied — fire more pairs!]` : ` · [UNIQUE PEAK ISOLATED!]`)
   ]);
   renderAll();
 }
 
+function advanceWalshStage(targetStage) {
+  const { H, T, secretKey } = CONTRACTS.walsh.data;
+  appState.walsh.stage = targetStage;
+  scene3d.triggerWalshSweep();
+  osc.setState(targetStage === 2 ? 0.92 : 0.55, 0.8);
+
+  if (targetStage === 1) {
+    const fH = fwht(H);
+    const fT = fwht(T);
+    appState.walsh.fProd = fH.map((v, i) => v * fT[i]);
+    audio.playClick(587.33, 0.18);
+    logTerminal([
+      `> [STAGE 1] Executed Forward FWHT(H) and FWHT(T) in O(N log N)`,
+      `> Multiplied 256 spectral coefficients pointwise in the Walsh domain.`
+    ]);
+  } else if (targetStage === 2) {
+    const S = walshXorConvolve(H, T);
+    let bestK = 0;
+    for (let k = 1; k < 256; k++) if (S[k] > S[bestK]) bestK = k;
+    appState.walsh.scores = S;
+    appState.walsh.peakKey = bestK;
+    audio.playClick(880, 0.25);
+    logTerminal([
+      `> [STAGE 2] Executed Inverse FWHT -> bit-exact 256-key XOR-convolution scores!`,
+      `> Apex Spire: k = ${hex2(bestK)} (score ${S[bestK].toFixed(1)}) | Twin-key ridge: ${hex2(bestK ^ 0x80)} (${S[bestK ^ 0x80].toFixed(1)})`,
+      `> Hit LOCK SEED 79500 KEY to breach the Black Vault!`
+    ]);
+  } else {
+    audio.playClick(300, 0.1);
+  }
+  renderAll();
+}
+
+// ============================================================================
+// CLARITY & 3D VISUAL SYNC
+// ============================================================================
 function getCurrentClarity() {
-  if (appState.contractId === 'xor') {
-    const { secretKey } = CONTRACTS.xor.data;
+  const id = appState.contractId;
+  if (appState.solved[id]) return 1.0;
+
+  if (id === 'xor') {
+    const secretKey = CONTRACTS.xor.data.secretKey;
     const m = appState.xor.mask;
-    if (m === secretKey) return 1.0;
     let same = 0;
-    for (let i = 0; i < 8; i++) {
-      if (((m >>> i) & 1) === ((secretKey >>> i) & 1)) same++;
-    }
+    for (let i = 0; i < 8; i++) if (((m >>> i) & 1) === ((secretKey >>> i) & 1)) same++;
     return Math.max(0, (same - 2) / 6) * 0.85;
   }
-  if (appState.contractId === 'carry') {
-    if (appState.solved.carry) return 1.0;
+  if (id === 'stream') {
+    const { k0, k1 } = CONTRACTS.stream.data;
+    let pts = appState.stream.isSplit ? 0.3 : 0.1;
+    if (appState.stream.k0 === k0) pts += 0.35;
+    if (appState.stream.k1 === k1) pts += 0.35;
+    return Math.min(0.95, pts);
+  }
+  if (id === 'carry') {
     return exactAddDiffProbability8(1 << appState.carry.probeBit).probability === 1.0 ? 0.92 : 0.35;
   }
-  if (appState.contractId === 'speck') {
-    if (appState.solved.speck) return 1.0;
-    if (appState.speck.computedPre) return 0.62;
-    if (appState.speck.diffPulse) return 0.45;
-    return 0.15;
-  }
-  if (appState.contractId === 'trail') {
-    if (appState.solved.trail) return 1.0;
+  if (id === 'speck') return appState.speck.computedPre ? 0.62 : appState.speck.diffPulse ? 0.45 : 0.15;
+  if (id === 'daily') return appState.daily.computedPre ? 0.65 : 0.15;
+  if (id === 'trail') {
     if (appState.trail.pairCount === 0) return 0.12;
     const maxS = Math.max(...appState.trail.scores);
     const runner = Math.max(...appState.trail.scores.filter((_, i) => i !== appState.trail.scores.indexOf(maxS)));
-    const sep = (maxS - runner) / Math.max(1, appState.trail.pairCount);
-    return Math.min(0.92, 0.35 + (appState.trail.pairCount / 48) * 0.4 + sep * 2.5);
+    return Math.min(0.92, 0.35 + (appState.trail.pairCount / 48) * 0.4 + ((maxS - runner) / Math.max(1, appState.trail.pairCount)) * 2.5);
+  }
+  if (id === 'bayes') {
+    const tagged = appState.bayes.tags.filter(t => t !== null).length;
+    return 0.15 + (tagged / 6) * 0.78;
+  }
+  if (id === 'walsh') {
+    return appState.walsh.stage === 2 ? 0.92 : appState.walsh.stage === 1 ? 0.55 : 0.15;
   }
   return 0;
 }
 
 function syncVisuals() {
-  const c = CONTRACTS[appState.contractId];
+  const id = appState.contractId;
+  const c = getContract(id);
   const clarity = getCurrentClarity();
-  const breached = appState.solved[appState.contractId];
+  const breached = Boolean(appState.solved[id]);
 
   audio.setClarity(clarity);
   osc.setState(clarity);
@@ -211,136 +284,185 @@ function syncVisuals() {
   $('entropyLabel').textContent = `SIGNAL LOCK: ${pct}%`;
   $('breachBanner').classList.toggle('hidden', !breached);
 
-  const solvedCount = Object.values(appState.solved).filter(Boolean).length;
+  const solvedCount = CONTRACT_ORDER.filter(cid => appState.solved[cid]).length;
+  const rank = getOperativeRank(solvedCount);
   const badge = $('statusBadge');
-  badge.textContent = breached ? `[BREACHED · ${solvedCount}/4]` : `[ONLINE · ${solvedCount}/4]`;
+  badge.textContent = breached ? `[BREACHED · ${solvedCount}/7]` : `[${rank.badge} · ${solvedCount}/7]`;
   badge.classList.toggle('breached', breached);
-  $('oscMeta').textContent = breached
-    ? 'FREQ: D-MIN9 LOCKED · SIGNAL PURE'
-    : `FREQ: D-PHRYGIAN · CLARITY ${pct}%`;
+  $('oscMeta').textContent = breached ? 'FREQ: D-MIN9 LOCKED · SIGNAL PURE' : `FREQ: D-PHRYGIAN · CLARITY ${pct}%`;
 
-  if (appState.contractId === 'xor') {
+  if (id === 'xor') {
     scene3d.updateXorVisuals(appState.xor.mask, clarity, breached);
-  } else if (appState.contractId === 'carry') {
+  } else if (id === 'stream') {
+    scene3d.updateStreamVisuals(
+      appState.stream.isSplit,
+      appState.stream.k0 === c.data.k0,
+      appState.stream.k1 === c.data.k1,
+      breached
+    );
+  } else if (id === 'carry') {
     const { sampleA, sampleB } = c.data;
     const dx = 1 << appState.carry.probeBit;
     const base = addWithCarries(sampleA, sampleB, 8);
     const flipped = addWithCarries(sampleA ^ dx, sampleB, 8);
-    const diffCarries = base.carriesMask ^ flipped.carriesMask;
     const stats = exactAddDiffProbability8(dx);
-    scene3d.updateCarryVisuals(appState.carry.probeBit, diffCarries, flipped.overflow !== base.overflow, stats.probability, breached);
-  } else if (appState.contractId === 'speck') {
-    scene3d.updateSpeckVisuals(clarity, breached, appState.speck.diffPulse);
-  } else if (appState.contractId === 'trail') {
+    scene3d.updateCarryVisuals(appState.carry.probeBit, base.carriesMask ^ flipped.carriesMask, flipped.overflow !== base.overflow, stats.probability, breached);
+  } else if (id === 'speck' || id === 'daily') {
+    scene3d.updateSpeckVisuals(clarity, breached, id === 'speck' ? appState.speck.diffPulse : false, hex4(c.data.secretKey));
+  } else if (id === 'trail') {
     scene3d.updateTrailVisuals(appState.trail.scores, appState.trail.pairCount, appState.trail.selectedIdx, breached);
+  } else if (id === 'bayes') {
+    const ch = c.data.channels[appState.bayes.activeCh];
+    const { llr, bitMeans } = computeChannelBayesLLR(ch.pairs);
+    scene3d.updateBayesVisuals(appState.bayes.activeCh, bitMeans, llr, appState.bayes.tags, breached);
+  } else if (id === 'walsh') {
+    const vals = appState.walsh.stage === 2
+      ? appState.walsh.scores
+      : appState.walsh.stage === 1
+      ? appState.walsh.fProd
+      : c.data.H;
+    scene3d.updateWalshVisuals(appState.walsh.stage, vals, appState.walsh.peakKey ?? c.data.secretKey, breached);
   }
 }
 
+// ============================================================================
+// UI RENDERERS
+// ============================================================================
 function renderPaper() {
-  const c = CONTRACTS[appState.contractId];
+  const id = appState.contractId;
+  const c = getContract(id);
+  const breached = Boolean(appState.solved[id]);
+
   $('paperHeader').textContent = c.paperTitle;
   $('sourceTag').textContent = c.sourceTag;
   $('paperHtml').innerHTML = appState.paperMode === 'field' ? c.paperFieldNotes : c.paperRigour;
   $('marginNoteText').textContent = c.marginNote;
+
+  const intelCard = $('intelDropCard');
+  intelCard.classList.toggle('hidden', !breached);
+  if (breached) $('intelDropText').textContent = c.intelDrop;
 
   $('btnFieldNotes').classList.toggle('active', appState.paperMode === 'field');
   $('btnRigour').classList.toggle('active', appState.paperMode === 'rigour');
 
   $('paperHtml').querySelectorAll('[data-codex]').forEach(link => {
     link.addEventListener('click', () => {
-      codex.open(link.dataset.codex, appState.paperMode === 'rigour' ? 'rigour' : 'intuition');
+      codex.open(link.dataset.codex, appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
     });
   });
 }
 
+function nextContractId(cur) {
+  const idx = CONTRACT_ORDER.indexOf(cur);
+  if (idx >= 0 && idx < CONTRACT_ORDER.length - 1) return CONTRACT_ORDER[idx + 1];
+  return null;
+}
+
 function renderProbeDock() {
   const dock = $('probeDock');
-  const c = CONTRACTS[appState.contractId];
+  const id = appState.contractId;
+  const c = getContract(id);
+  const breached = Boolean(appState.solved[id]);
+  const nextId = nextContractId(id);
 
-  if (appState.contractId === 'xor') {
+  if (id === 'xor') {
     const { cipher, secretKey } = c.data;
     const mask = appState.xor.mask;
-    const decoded = cipher
-      .map(b => {
-        const ch = b ^ mask;
-        return ch >= 32 && ch <= 126 ? String.fromCharCode(ch) : '·';
-      })
-      .join('');
-    const breached = mask === secretKey;
-
-    const bitsHtml = [7, 6, 5, 4, 3, 2, 1, 0]
-      .map(bit => {
-        const isOn = ((mask >>> bit) & 1) === 1;
-        const cls = breached ? 'bit-switch emerald' : isOn ? 'bit-switch on' : 'bit-switch';
-        return `<button class="${cls}" data-xor-bit="${bit}">
-          <span class="bit-val">${isOn ? '1' : '0'}</span>
-          <span class="bit-wt">+${1 << bit}</span>
-        </button>`;
-      })
-      .join('');
+    const decoded = cipher.map(b => { const ch = b ^ mask; return ch >= 32 && ch <= 126 ? String.fromCharCode(ch) : '·'; }).join('');
+    const ok = mask === secretKey;
 
     dock.innerHTML = `
       <div class="decoded-strip">
         <span>MASK: <strong style="color:var(--cyan)">${hex2(mask)}</strong> (${bin8(mask)})</span>
-        <span class="decoded-chars ${breached ? 'breached' : ''}">${decoded}</span>
+        <span class="decoded-chars ${ok ? 'breached' : ''}">${decoded}</span>
       </div>
-      <div class="bit-row">${bitsHtml}</div>
+      <div class="bit-row">
+        ${[7, 6, 5, 4, 3, 2, 1, 0].map(bit => {
+          const isOn = ((mask >>> bit) & 1) === 1;
+          return `<button class="bit-switch ${ok ? 'emerald' : isOn ? 'on' : ''}" data-xor-bit="${bit}">
+            <span class="bit-val">${isOn ? '1' : '0'}</span><span class="bit-wt">+${1 << bit}</span>
+          </button>`;
+        }).join('')}
+      </div>
       <div class="probe-actions">
         <button class="btn-amber-sm" id="btnXorCrib">⚡ CRIB SHORTCUT: C[0] ^ 'N'</button>
         <div style="display:flex;gap:6px;">
-          <button class="btn-ghost-sm" id="btnXorClear">RESET 0x00</button>
-          <button class="btn-primary-sm" id="btnXorSubmit">${breached ? 'NEXT: OP-02 ▸' : 'VERIFY MASK'}</button>
+          <button class="btn-ghost-sm" id="btnXorClear">RESET</button>
+          <button class="btn-primary-sm" id="btnXorSubmit">${ok ? 'NEXT: OP-02 ▸' : 'VERIFY MASK'}</button>
         </div>
       </div>
     `;
-
-    dock.querySelectorAll('[data-xor-bit]').forEach(btn => {
-      btn.addEventListener('click', () => toggleXorBit(Number(btn.dataset.xorBit)));
-    });
-
+    dock.querySelectorAll('[data-xor-bit]').forEach(btn => btn.addEventListener('click', () => toggleXorBit(Number(btn.dataset.xorBit))));
     $('btnXorCrib').addEventListener('click', () => {
-      const derived = cipher[0] ^ 'N'.charCodeAt(0);
-      appState.xor.mask = derived;
+      appState.xor.mask = cipher[0] ^ 'N'.charCodeAt(0);
       appState.xor.cribUsed = true;
       appState.xor.queries = 1;
       markBreached('xor', { queries: 1, ops: 1, lines: 2 });
-      logTerminal([
-        `> CRIB SHORTCUT: cipher[0] (${hex2(cipher[0])}) ^ ord('N') (0x4E) = ${hex2(derived)}`,
-        `> Decoded beacon: "${c.data.plaintext}" in 1 SINGLE OPERATION!`,
-        `> [LOCK BREACHED] Top 4% Pareto efficiency achieved.`
-      ]);
+      logTerminal([`> CRIB SHORTCUT: ${hex2(cipher[0])} ^ 0x4E = ${hex2(appState.xor.mask)}`, `> Decoded: "${c.data.plaintext}" in 1 OP!`, `> [LOCK BREACHED]`]);
       renderAll();
     });
+    $('btnXorClear').addEventListener('click', () => { appState.xor.mask = 0; appState.solved.xor = false; audio.playClick(240, 0.08); renderAll(); });
+    $('btnXorSubmit').addEventListener('click', () => { if (ok) switchContract('stream'); else { audio.playSpark(1); logTerminal(`> Mask ${hex2(mask)} yields "${decoded}" — still scrambled.`); } });
+  } else if (id === 'stream') {
+    const { cipher, k0, k1 } = c.data;
+    const curK0 = appState.stream.k0;
+    const curK1 = appState.stream.k1;
+    const decoded = cipher.map((b, i) => {
+      const ch = b ^ (i % 2 === 0 ? curK0 : curK1);
+      return ch >= 32 && ch <= 126 ? String.fromCharCode(ch) : '·';
+    }).join('');
+    const k0Ok = curK0 === k0;
+    const k1Ok = curK1 === k1;
 
-    $('btnXorClear').addEventListener('click', () => {
-      appState.xor.mask = 0;
-      appState.solved.xor = false;
-      audio.playClick(240, 0.08);
+    dock.innerHTML = `
+      <div class="decoded-strip">
+        <span>K0:<strong style="color:${k0Ok ? 'var(--emerald)' : 'var(--cyan)'}"> ${hex2(curK0)}</strong> · K1:<strong style="color:${k1Ok ? 'var(--emerald)' : 'var(--amber)'}"> ${hex2(curK1)}</strong></span>
+        <span class="decoded-chars ${k0Ok && k1Ok ? 'breached' : ''}">${decoded}</span>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-ghost-sm" id="btnStreamSplit">${appState.stream.isSplit ? 'HELIX SPLIT ✓' : '1. SPLIT 3D HELIX'}</button>
+          <button class="btn-amber-sm" id="btnStreamK0">2. CRIB K0 (C[0]^'M')</button>
+          <button class="btn-amber-sm" id="btnStreamK1">3. CRIB K1 (C[1]^'E')</button>
+        </div>
+        <button class="btn-primary-sm" id="btnStreamNext">${breached ? 'NEXT: OP-03 ▸' : 'OPEN PYTHON 3 ▸'}</button>
+      </div>
+    `;
+    $('btnStreamSplit').addEventListener('click', () => {
+      appState.stream.isSplit = !appState.stream.isSplit;
+      audio.playClick(560, 0.1);
+      logTerminal(`> Twin-helix ${appState.stream.isSplit ? 'unwound into EVEN (K0) and ODD (K1) streams' : 're-interleaved'}!`);
       renderAll();
     });
-
-    $('btnXorSubmit').addEventListener('click', () => {
-      if (appState.xor.mask === secretKey) switchContract('carry');
-      else {
-        audio.playSpark(1);
-        logTerminal(`> Mask ${hex2(appState.xor.mask)} yields "${decoded}" — still scrambled. Click 3D bit prisms or try the Crib Shortcut!`);
+    const checkStreamWin = () => {
+      if (appState.stream.k0 === k0 && appState.stream.k1 === k1) {
+        markBreached('stream', { queries: 2, ops: 2, lines: 5 });
+        logTerminal([`> Both streams unlocked! K0=${hex2(k0)}, K1=${hex2(k1)} -> "${c.data.plaintext}"`, `> [LOCK BREACHED] Module unlocked: ${c.rewardModule}`]);
       }
+      renderAll();
+    };
+    $('btnStreamK0').addEventListener('click', () => {
+      appState.stream.isSplit = true;
+      appState.stream.k0 = cipher[0] ^ 'M'.charCodeAt(0);
+      audio.playClick(620, 0.12);
+      logTerminal(`> EVEN lane cracked: C[0] (${hex2(cipher[0])}) ^ 'M' (0x4D) = ${hex2(appState.stream.k0)}`);
+      checkStreamWin();
     });
-  } else if (appState.contractId === 'carry') {
+    $('btnStreamK1').addEventListener('click', () => {
+      appState.stream.isSplit = true;
+      appState.stream.k1 = cipher[1] ^ 'E'.charCodeAt(0);
+      audio.playClick(700, 0.12);
+      logTerminal(`> ODD lane cracked: C[1] (${hex2(cipher[1])}) ^ 'E' (0x45) = ${hex2(appState.stream.k1)}`);
+      checkStreamWin();
+    });
+    $('btnStreamNext').addEventListener('click', () => {
+      if (breached) switchContract('carry');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    });
+  } else if (id === 'carry') {
     const dx = 1 << appState.carry.probeBit;
     const stats = exactAddDiffProbability8(dx);
     const isSilent = stats.probability === 1.0;
-
-    const bitsHtml = [7, 6, 5, 4, 3, 2, 1, 0]
-      .map(bit => {
-        const active = bit === appState.carry.probeBit;
-        const cls = active ? (isSilent ? 'bit-switch emerald' : 'bit-switch amber') : 'bit-switch';
-        return `<button class="${cls}" data-carry-bit="${bit}">
-          <span class="bit-val">b${bit}</span>
-          <span class="bit-wt">${hex2(1 << bit)}</span>
-        </button>`;
-      })
-      .join('');
 
     dock.innerHTML = `
       <div class="decoded-strip">
@@ -349,117 +471,85 @@ function renderProbeDock() {
           Pr(CLEAN) = ${(stats.probability * 100).toFixed(1)}% (${stats.matches.toLocaleString()}/65,536)
         </span>
       </div>
-      <div class="bit-row">${bitsHtml}</div>
+      <div class="bit-row">
+        ${[7, 6, 5, 4, 3, 2, 1, 0].map(bit => {
+          const active = bit === appState.carry.probeBit;
+          return `<button class="bit-switch ${active ? (isSilent ? 'emerald' : 'amber') : ''}" data-carry-bit="${bit}">
+            <span class="bit-val">b${bit}</span><span class="bit-wt">${hex2(1 << bit)}</span>
+          </button>`;
+        }).join('')}
+      </div>
       <div class="probe-actions">
         <span class="mono-dim">${isSilent ? 'ZERO CARRIES! Carry fell cleanly off mod 256!' : 'Click 3D prisms or buttons below to silence carries.'}</span>
-        <button class="btn-primary-sm" id="btnCarryFire">${appState.solved.carry ? 'NEXT: SPECK 1R ▸' : 'FIRE PROBE AT LOCK'}</button>
+        <button class="btn-primary-sm" id="btnCarryFire">${breached ? 'NEXT: SPECK 1R ▸' : 'FIRE PROBE AT LOCK'}</button>
       </div>
     `;
-
-    dock.querySelectorAll('[data-carry-bit]').forEach(btn => {
-      btn.addEventListener('click', () => selectCarryBit(Number(btn.dataset.carryBit)));
-    });
-
+    dock.querySelectorAll('[data-carry-bit]').forEach(btn => btn.addEventListener('click', () => selectCarryBit(Number(btn.dataset.carryBit))));
     $('btnCarryFire').addEventListener('click', () => {
-      if (appState.solved.carry) {
-        switchContract('speck');
-        return;
-      }
+      if (breached) { switchContract('speck'); return; }
       if (appState.carry.probeBit === 7) {
-        markBreached('carry', { queries: appState.carry.probes, ops: appState.carry.probes, lines: 5 });
-        logTerminal([
-          `> Injected MSB differential Δx = 0x80 into modular adder...`,
-          `> Exact Lipmaa–Moriai xdp+(0x80, 0 -> 0x80) = 1.000`,
-          `> [LOCK BREACHED] You discovered the silent top bit of ARX cryptography!`
-        ]);
+        markBreached('carry', { queries: appState.carry.probes, ops: appState.carry.probes, lines: 8 });
+        logTerminal([`> MSB Δx = 0x80 verified (xdp+ = 1.000)`, `> [LOCK BREACHED] Module unlocked: ${c.rewardModule}`]);
         renderAll();
       } else {
         audio.playSpark(3);
-        logTerminal(`> Lock rejected Δx = ${hex2(dx)} (Pr = ${(stats.probability * 100).toFixed(1)}% < 100%). Carries leaked!`);
+        logTerminal(`> Lock rejected Δx = ${hex2(dx)} (Pr = ${(stats.probability * 100).toFixed(1)}% < 100%).`);
       }
     });
-  } else if (appState.contractId === 'speck') {
+  } else if (id === 'speck' || id === 'daily') {
     const { x0, y0, x1, y1, secretKey } = c.data;
     const preKey = (ror16(x0, 7) + y0) & 0xffff;
-    const breached = appState.solved.speck;
+    const localSt = id === 'daily' ? appState.daily : appState.speck;
 
     dock.innerHTML = `
       <div class="speck-grid">
-        <div class="speck-cell">
-          <div class="speck-k">PLAIN (x₀, y₀)</div>
-          <div class="speck-v">${hex4(x0)}, ${hex4(y0)}</div>
-        </div>
-        <div class="speck-cell">
-          <div class="speck-k">KEYLESS PRE-MIX</div>
-          <div class="speck-v">${appState.speck.computedPre || breached ? hex4(preKey) : '????'}</div>
-        </div>
-        <div class="speck-cell">
-          <div class="speck-k">CIPHER (x₁, y₁)</div>
-          <div class="speck-v">${hex4(x1)}, ${hex4(y1)}</div>
-        </div>
-        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}">
-          <div class="speck-k">ROUND KEY k₀</div>
-          <div class="speck-v">${breached ? hex4(secretKey) : 'LOCKED'}</div>
-        </div>
+        <div class="speck-cell"><div class="speck-k">PLAIN (x₀, y₀)</div><div class="speck-v">${hex4(x0)}, ${hex4(y0)}</div></div>
+        <div class="speck-cell"><div class="speck-k">KEYLESS PRE-MIX</div><div class="speck-v">${localSt.computedPre || breached ? hex4(preKey) : '????'}</div></div>
+        <div class="speck-cell"><div class="speck-k">CIPHER (x₁, y₁)</div><div class="speck-v">${hex4(x1)}, ${hex4(y1)}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">ROUND KEY k₀</div><div class="speck-v">${breached ? hex4(secretKey) : 'LOCKED'}</div></div>
       </div>
       <div class="probe-actions">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn-ghost-sm" id="btnSpeckPre">1. KEYLESS ARX</button>
           <button class="btn-amber-sm" id="btnSpeckPeel">2. PEEL k₀ = pre ^ x₁</button>
-          <button class="btn-ghost-sm" id="btnSpeckDiff">PULSE Δ=0x8000</button>
+          ${id === 'speck' ? '<button class="btn-ghost-sm" id="btnSpeckDiff">PULSE Δ=0x8000</button>' : ''}
         </div>
-        <button class="btn-primary-sm" id="btnSpeckNext">${breached ? 'NEXT: SPECK 2R ▸' : 'OPEN PYTHON 3 ▸'}</button>
+        <button class="btn-primary-sm" id="btnSpeckNext">${breached ? (id === 'daily' ? 'COPY RECEIPT' : 'NEXT: SPECK 2R ▸') : 'OPEN PYTHON 3 ▸'}</button>
       </div>
     `;
-
     $('btnSpeckPre').addEventListener('click', () => {
-      appState.speck.computedPre = true;
+      localSt.computedPre = true;
       audio.playClick(493.88, 0.16);
-      osc.setState(0.62, 0.5);
-      logTerminal([
-        `> ROR7(${hex4(x0)}) = ${hex4(ror16(x0, 7))}`,
-        `> Keyless pre_key = (ROR7(x₀) + y₀) mod 2^16 = ${hex4(preKey)}`,
-        `> Now only ONE XOR with k₀ separates ${hex4(preKey)} from ciphertext x₁ (${hex4(x1)})!`
-      ]);
+      logTerminal([`> Keyless pre_key = (ROR7(${hex4(x0)}) + ${hex4(y0)}) & 0xFFFF = ${hex4(preKey)}`]);
       renderAll();
     });
-
     $('btnSpeckPeel').addEventListener('click', () => {
-      appState.speck.computedPre = true;
+      localSt.computedPre = true;
       const recovered = preKey ^ x1;
       const [vx, vy] = speck32Round(x0, y0, recovered);
-      appState.speck.recoveredKey = recovered;
-      markBreached('speck', { queries: 1, ops: 3, lines: 5 });
-      logTerminal([
-        `> Peeling key: k₀ = ${hex4(preKey)} ^ ${hex4(x1)} = ${hex4(recovered)}`,
-        `> Re-encrypting Speck32/64(${hex4(x0)}, ${hex4(y0)}, ${hex4(recovered)}) -> (${hex4(vx)}, ${hex4(vy)})`,
-        `> EXACT MATCH! [SPECK32/64 ROUND-1 VAULT SHATTERED]`
-      ]);
+      localSt.recoveredKey = recovered;
+      markBreached(id, { queries: 1, ops: 3, lines: id === 'daily' ? 3 : 5 });
+      logTerminal([`> k₀ = ${hex4(preKey)} ^ ${hex4(x1)} = ${hex4(recovered)} -> VERIFIED (${hex4(vx)}, ${hex4(vy)})`, `> [VAULT SHATTERED]`]);
       renderAll();
     });
-
-    $('btnSpeckDiff').addEventListener('click', () => {
+    $('btnSpeckDiff')?.addEventListener('click', () => {
       appState.speck.diffPulse = !appState.speck.diffPulse;
       audio.playClick(659.25, 0.18);
-      osc.setState(getCurrentClarity(), 0.65);
       const [ax, ay] = speck32Round(x0, y0, secretKey);
       const [bx, by] = speck32Round(x0 ^ 0x0040, y0, secretKey);
-      logTerminal([
-        `> [DIFFERENTIAL PULSE] Injected Δx₀ = 0x0040 -> ROR7(0x0040) = 0x8000 (OP-02 Silent Top Bit!)`,
-        `> Output diff Δx₁ = ${hex4(ax ^ bx)} | Δy₁ = ${hex4(ay ^ by)} — secret key k₀ VANISHED cleanly!`
-      ]);
+      logTerminal([`> [DIFF PULSE] Δx₀=0x0040 -> Δx₁=${hex4(ax ^ bx)}, Δy₁=${hex4(ay ^ by)} (k₀ vanished!)`]);
       renderAll();
     });
-
     $('btnSpeckNext').addEventListener('click', () => {
-      if (breached) switchContract('trail');
-      else {
-        appState.workbenchMode = 'python';
-        appState.mobileTab = 'python';
-        renderAll();
-      }
+      if (breached && id === 'daily') {
+        const receipt = `NULLSPACE // DAILY ZERO-DAY ${TODAY_STR} | SEED ${c.data.seedHex} | KEY ${hex4(secretKey)} RECOVERED`;
+        navigator.clipboard?.writeText(receipt).catch(() => {});
+        logTerminal(`> Copied shareable Breach Receipt: ${receipt}`);
+        audio.playClick(880, 0.14);
+      } else if (breached) switchContract('trail');
+      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
     });
-  } else if (appState.contractId === 'trail') {
+  } else if (id === 'trail') {
     const { lowMask, secretK1 } = c.data;
     const n = appState.trail.pairCount;
     const maxS = n > 0 ? Math.max(...appState.trail.scores) : 0;
@@ -467,26 +557,13 @@ function renderProbeDock() {
     const sel = appState.trail.selectedIdx !== null ? appState.trail.selectedIdx : bestIdx;
     const selKey = sel !== null ? (((sel << 9) | lowMask) & 0xffff) : null;
     const selScore = sel !== null && n > 0 ? appState.trail.scores[sel] : 0;
-    const breached = appState.solved.trail;
 
     dock.innerHTML = `
       <div class="speck-grid">
-        <div class="speck-cell">
-          <div class="speck-k">CHOSEN PAIRS</div>
-          <div class="speck-v">${n} / 64</div>
-        </div>
-        <div class="speck-cell">
-          <div class="speck-k">SELECTED TOWER</div>
-          <div class="speck-v">${sel !== null ? `#${sel} (${hex4(selKey)})` : 'NONE'}</div>
-        </div>
-        <div class="speck-cell">
-          <div class="speck-k">DIFF MATCH SCORE</div>
-          <div class="speck-v">${n > 0 ? `${selScore}/${n} (${Math.round((selScore / n) * 100)}%)` : '0%'}</div>
-        </div>
-        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}">
-          <div class="speck-k">ROUND-2 KEY k₁</div>
-          <div class="speck-v">${breached ? hex4(secretK1) : 'LOCKED'}</div>
-        </div>
+        <div class="speck-cell"><div class="speck-k">CHOSEN PAIRS</div><div class="speck-v">${n} / 64</div></div>
+        <div class="speck-cell"><div class="speck-k">SELECTED TOWER</div><div class="speck-v">${sel !== null ? `#${sel} (${hex4(selKey)})` : 'NONE'}</div></div>
+        <div class="speck-cell"><div class="speck-k">DIFF SCORE</div><div class="speck-v">${n > 0 ? `${selScore}/${n} (${Math.round((selScore / n) * 100)}%)` : '0%'}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">ROUND-2 KEY k₁</div><div class="speck-v">${breached ? hex4(secretK1) : 'LOCKED'}</div></div>
       </div>
       <div class="probe-actions">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -494,36 +571,148 @@ function renderProbeDock() {
           <button class="btn-ghost-sm" id="btnTrail48">SWEEP 48 PAIRS</button>
           <button class="btn-ghost-sm" id="btnTrailReset">RESET</button>
         </div>
-        <button class="btn-primary-sm" id="btnTrailLock">${breached ? 'ALL 4 BREACHED ✓' : 'LOCK SELECTED k₁'}</button>
+        <button class="btn-primary-sm" id="btnTrailLock">${breached ? 'NEXT: BAYES 4R ▸' : 'LOCK SELECTED k₁'}</button>
       </div>
     `;
-
     $('btnTrail16').addEventListener('click', () => fireTrailBatch(16));
     $('btnTrail48').addEventListener('click', () => fireTrailBatch(48));
     $('btnTrailReset').addEventListener('click', () => {
-      appState.trail.pairCount = 0;
-      appState.trail.scores = new Array(32).fill(0);
-      appState.trail.selectedIdx = null;
-      appState.solved.trail = false;
-      audio.playClick(240, 0.08);
-      renderAll();
+      appState.trail.pairCount = 0; appState.trail.scores = new Array(32).fill(0); appState.trail.selectedIdx = null; appState.solved.trail = false;
+      audio.playClick(240, 0.08); renderAll();
     });
     $('btnTrailLock').addEventListener('click', () => {
-      if (selKey === null) {
-        audio.playSpark(2);
-        logTerminal('> Fire chosen pairs first to illuminate the 3D Key Skyline!');
-        return;
-      }
+      if (breached) { switchContract('bayes'); return; }
+      if (selKey === null) { audio.playSpark(2); logTerminal('> Fire chosen pairs first to illuminate the 3D Skyline!'); return; }
       if (selKey === secretK1) {
-        markBreached('trail', { queries: Math.max(16, n), ops: n * 32, lines: 14 });
-        logTerminal([
-          `> Submitting peak tower #${sel} -> k₁ = ${hex4(selKey)} (${selScore}/${n} exact differential matches)`,
-          `> [2-ROUND SPECK32/64 VAULT BREACHED] Differential key recovery complete!`
-        ]);
+        markBreached('trail', { queries: Math.max(16, n), ops: n * 32, lines: 16 });
+        logTerminal([`> Peak tower #${sel} (${hex4(selKey)}) verified (${selScore}/${n})!`, `> [2-ROUND SPECK32/64 BREACHED]`]);
         renderAll();
       } else {
         audio.playSpark(4);
-        logTerminal(`> Candidate ${hex4(selKey)} rejected (${selScore}/${n}). Fire more pairs or click the tallest golden 3D tower!`);
+        logTerminal(`> Candidate ${hex4(selKey)} rejected (${selScore}/${n}). Fire more pairs or click the tallest golden tower!`);
+      }
+    });
+  } else if (id === 'bayes') {
+    const chs = c.data.channels;
+    const active = appState.bayes.activeCh;
+    const ch = chs[active];
+    const { llr } = computeChannelBayesLLR(ch.pairs);
+    const taggedCount = appState.bayes.tags.filter(t => t !== null).length;
+
+    const chButtons = chs.map((item, idx) => {
+      const tag = appState.bayes.tags[idx];
+      const cls = idx === active ? 'bit-switch amber' : tag === 'real' ? 'bit-switch emerald' : tag === 'decoy' ? 'bit-switch on' : 'bit-switch';
+      return `<button class="${cls}" data-bch="${idx}">
+        <span class="bit-val">CH${idx + 1}</span>
+        <span class="bit-wt">${tag ? tag.toUpperCase() : '???'}</span>
+      </button>`;
+    }).join('');
+
+    dock.innerHTML = `
+      <div class="decoded-strip">
+        <span>${ch.name}</span>
+        <span style="color:${llr > 0 ? 'var(--amber)' : 'var(--cyan)'};font-weight:800;">
+          BAYES LLR = ${llr >= 0 ? '+' : ''}${llr.toFixed(1)} bits (${llr > 0 ? 'POLARIZED' : 'FLAT'})
+        </span>
+      </div>
+      <div class="bit-row" style="grid-template-columns:repeat(6,1fr);">${chButtons}</div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnTagReal">TAG REAL SPECK</button>
+          <button class="btn-ghost-sm" id="btnTagDecoy">TAG DECOY NOISE</button>
+          <button class="btn-ghost-sm" id="btnAutoBayes">⚡ AUTO-CLASSIFY LLR&gt;0</button>
+        </div>
+        <button class="btn-primary-sm" id="btnBayesSubmit">${breached ? 'NEXT: SEED 79500 ▸' : `VERIFY (${taggedCount}/6)`}</button>
+      </div>
+    `;
+
+    dock.querySelectorAll('[data-bch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        appState.bayes.activeCh = Number(btn.dataset.bch);
+        audio.playClick(460 + appState.bayes.activeCh * 40, 0.08);
+        renderAll();
+      });
+    });
+
+    const verifyBayes = () => {
+      const allTagged = appState.bayes.tags.every(t => t !== null);
+      if (!allTagged) {
+        audio.playSpark(1);
+        logTerminal(`> Classify all 6 channels first (${appState.bayes.tags.filter(t => t !== null).length}/6 tagged).`);
+        return;
+      }
+      const correct = chs.every((item, idx) => (appState.bayes.tags[idx] === 'real') === item.isReal);
+      if (correct) {
+        markBreached('bayes', { queries: 6, ops: 6 * 24, lines: 13 });
+        logTerminal([`> All 6 channels classified 100% accurately (CH-01, CH-03, CH-06 = REAL 4-round Speck)!`, `> [BAYES MIRROR BREACHED]`]);
+      } else {
+        audio.playSpark(4);
+        logTerminal(`> Classification mismatch! Hint: LLR > 0 (polarized gold poles) = REAL; LLR < 0 (flat cyan equator) = DECOY.`);
+      }
+      renderAll();
+    };
+
+    $('btnTagReal').addEventListener('click', () => {
+      appState.bayes.tags[active] = 'real';
+      audio.playClick(660, 0.09);
+      appState.bayes.activeCh = (active + 1) % 6;
+      renderAll();
+    });
+    $('btnTagDecoy').addEventListener('click', () => {
+      appState.bayes.tags[active] = 'decoy';
+      audio.playClick(340, 0.09);
+      appState.bayes.activeCh = (active + 1) % 6;
+      renderAll();
+    });
+    $('btnAutoBayes').addEventListener('click', () => {
+      chs.forEach((item, idx) => {
+        const { llr: score } = computeChannelBayesLLR(item.pairs);
+        appState.bayes.tags[idx] = score > 0 ? 'real' : 'decoy';
+      });
+      verifyBayes();
+    });
+    $('btnBayesSubmit').addEventListener('click', () => {
+      if (breached) switchContract('walsh');
+      else verifyBayes();
+    });
+  } else if (id === 'walsh') {
+    const st = appState.walsh.stage;
+    const peak = appState.walsh.peakKey;
+    const peakScore = peak !== null && appState.walsh.scores ? appState.walsh.scores[peak].toFixed(1) : '—';
+
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">PIPELINE STAGE</div><div class="speck-v">${st === 0 ? '0 · RAW H' : st === 1 ? '1 · WALSH' : '2 · INV FWHT'}</div></div>
+        <div class="speck-cell"><div class="speck-k">COMPLEXITY</div><div class="speck-v">${st >= 1 ? '6,144 (FWHT)' : '65,536 (NAIVE)'}</div></div>
+        <div class="speck-cell"><div class="speck-k">APEX SCORE</div><div class="speck-v">${peakScore}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">SEED 79500 KEY</div><div class="speck-v">${breached ? hex2(c.data.secretKey) : peak !== null ? hex2(peak) : 'BURIED'}</div></div>
+      </div>
+      <div class="probe-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-ghost-sm" id="btnWalsh0">0. RAW H</button>
+          <button class="btn-amber-sm" id="btnWalsh1">1. FWHT(H) ⊙ FWHT(T)</button>
+          <button class="btn-amber-sm" id="btnWalsh2">2. INVERSE FWHT</button>
+        </div>
+        <button class="btn-primary-sm" id="btnWalshLock">${breached ? 'OPEN OPS MAP ◈' : 'LOCK KEY 0xB3'}</button>
+      </div>
+    `;
+    $('btnWalsh0').addEventListener('click', () => advanceWalshStage(0));
+    $('btnWalsh1').addEventListener('click', () => advanceWalshStage(1));
+    $('btnWalsh2').addEventListener('click', () => advanceWalshStage(2));
+    $('btnWalshLock').addEventListener('click', () => {
+      if (breached) { opsModal.open(appState, DAILY_CONTRACT); return; }
+      if (appState.walsh.stage < 2 || appState.walsh.peakKey === null) {
+        audio.playSpark(2);
+        logTerminal('> Run Stage 1 (FWHT) and Stage 2 (Inverse FWHT) to erupt the hidden key spire first!');
+        return;
+      }
+      if (appState.walsh.peakKey === c.data.secretKey) {
+        markBreached('walsh', { queries: 1400, ops: 512, lines: 12 });
+        logTerminal([
+          `> BLACK VAULT // SEED 79500 KEY ${hex2(c.data.secretKey)} LOCKED (Master word 0x5CB3)!`,
+          `> [NULLSPACE ARCHITECT CLEARANCE ACHIEVED]`
+        ]);
+        renderAll();
       }
     });
   }
@@ -531,18 +720,26 @@ function renderProbeDock() {
 
 function renderPatchbay() {
   const host = $('patchbayCanvas');
-  const breached = appState.solved[appState.contractId];
+  const id = appState.contractId;
+  const breached = Boolean(appState.solved[id]);
+  const c = getContract(id);
 
   let nodes = [];
-  if (appState.contractId === 'xor') {
-    const mask = appState.xor.mask;
+  if (id === 'xor') {
     nodes = [
-      { title: 'INTERCEPT_BEACON', meta: '10 bytes (0x14 0x15 0x1E...)', state: 'active' },
+      { title: 'INTERCEPT_BEACON', meta: '10 bytes (0x14 0x15...)', state: 'active' },
       { title: 'CRIB_LOCK ("N")', meta: '0x14 ^ 0x4E -> 0x5A', state: appState.xor.cribUsed || breached ? 'locked' : '' },
-      { title: `XOR_MASK(${hex2(mask)})`, meta: `bin: ${bin8(mask)}`, state: breached ? 'locked' : 'active' },
+      { title: `XOR_MASK(${hex2(appState.xor.mask)})`, meta: `bin: ${bin8(appState.xor.mask)}`, state: breached ? 'locked' : 'active' },
       { title: 'ASCII_DECODER', meta: breached ? 'NODE:79500 ✓' : 'Awaiting clear signal', state: breached ? 'locked' : '' }
     ];
-  } else if (appState.contractId === 'carry') {
+  } else if (id === 'stream') {
+    nodes = [
+      { title: 'TWIN_HELIX_DEMUX', meta: appState.stream.isSplit ? 'EVEN & ODD split ✓' : 'Split alternating bytes', state: appState.stream.isSplit ? 'locked' : 'active' },
+      { title: `EVEN_MASK (${hex2(appState.stream.k0)})`, meta: 'C[0] ^ "M" = 0x5A', state: appState.stream.k0 === c.data.k0 ? 'locked' : '' },
+      { title: `ODD_MASK (${hex2(appState.stream.k1)})`, meta: 'C[1] ^ "E" = 0x3C', state: appState.stream.k1 === c.data.k1 ? 'locked' : '' },
+      { title: 'STREAM_RECOMBINE', meta: breached ? 'MERIDIAN::VAULT_09 ✓' : 'Awaiting both keys', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'carry') {
     const dx = 1 << appState.carry.probeBit;
     const pr = exactAddDiffProbability8(dx).probability;
     nodes = [
@@ -551,65 +748,82 @@ function renderPatchbay() {
       { title: 'CARRY_DETECTOR', meta: `Exact Pr = ${(pr * 100).toFixed(1)}%`, state: pr === 1 ? 'locked' : '' },
       { title: 'CALIBRATION_BREACH', meta: breached ? 'MSB 0x80 VERIFIED ✓' : 'Requires Pr = 100%', state: breached ? 'locked' : '' }
     ];
-  } else if (appState.contractId === 'speck') {
-    const { x0, y0, x1, secretKey } = CONTRACTS.speck.data;
+  } else if (id === 'speck' || id === 'daily') {
+    const { x0, y0, x1, secretKey } = c.data;
     const pre = (ror16(x0, 7) + y0) & 0xffff;
+    const st = id === 'daily' ? appState.daily : appState.speck;
     nodes = [
       { title: 'SPECK32_INTERCEPT', meta: `(${hex4(x0)}, ${hex4(y0)}) -> ${hex4(x1)}`, state: 'active' },
-      { title: 'ARX_KEYLESS_MIX', meta: appState.speck.computedPre || breached ? `pre = ${hex4(pre)}` : 'ROR7(x₀) + y₀ mod 2¹⁶', state: appState.speck.computedPre || breached ? 'locked' : 'active' },
+      { title: 'ARX_KEYLESS_MIX', meta: st.computedPre || breached ? `pre = ${hex4(pre)}` : 'ROR7(x₀) + y₀ mod 2¹⁶', state: st.computedPre || breached ? 'locked' : 'active' },
       { title: 'XOR_KEY_PEELER', meta: breached ? `k₀ = ${hex4(secretKey)}` : 'pre ^ x₁', state: breached ? 'locked' : '' },
       { title: 'ROUND_VERIFIER', meta: breached ? 'EXACT MATCH ✓' : 'Verify speck32_round', state: breached ? 'locked' : '' }
     ];
-  } else {
+  } else if (id === 'trail') {
     const n = appState.trail.pairCount;
     const maxS = n > 0 ? Math.max(...appState.trail.scores) : 0;
     const bestIdx = n > 0 ? appState.trail.scores.indexOf(maxS) : null;
-    const bestKey = bestIdx !== null ? (((bestIdx << 9) | CONTRACTS.trail.data.lowMask) & 0xffff) : null;
+    const bestKey = bestIdx !== null ? (((bestIdx << 9) | c.data.lowMask) & 0xffff) : null;
     nodes = [
-      { title: 'CHOSEN_DIFF_GEN', meta: `Δ₀ = (0x0040, 0x0000) · N=${n}`, state: n > 0 ? 'locked' : 'active' },
+      { title: 'CHOSEN_DIFF_GEN', meta: `Δ₀ = (0x0040, 0) · N=${n}`, state: n > 0 ? 'locked' : 'active' },
       { title: 'PARTIAL_INV_R2', meta: '32 towers: R⁻¹(C, k₁*)', state: n > 0 ? 'active' : '' },
       { title: 'SCORE_ACCUMULATOR', meta: bestKey ? `Peak ${hex4(bestKey)} (${maxS}/${n})` : 'Count Δx₁ == 0x8000', state: n >= 32 ? 'locked' : '' },
-      { title: 'KEY_SKYLINE_LOCK', meta: breached ? `k₁ = ${hex4(CONTRACTS.trail.data.secretK1)} ✓` : 'Isolate 100% spire', state: breached ? 'locked' : '' }
+      { title: 'KEY_SKYLINE_LOCK', meta: breached ? `k₁ = ${hex4(c.data.secretK1)} ✓` : 'Isolate 100% spire', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'bayes') {
+    const tagged = appState.bayes.tags.filter(t => t !== null).length;
+    nodes = [
+      { title: 'HALF_TRANSPARENT_PEEL', meta: 'Δy₃ = ROR2(y₄^x₄) diff', state: 'active' },
+      { title: 'BIT_POLARIZATION', meta: '16-bit empirical means', state: 'active' },
+      { title: 'BAYES_LLR_SUM', meta: '∑ log₂(P_real / 0.5)', state: tagged > 0 ? 'locked' : '' },
+      { title: 'CHANNEL_CLASSIFIER', meta: breached ? '6/6 LOCKED ✓' : `${tagged}/6 tagged`, state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'walsh') {
+    const st = appState.walsh.stage;
+    nodes = [
+      { title: 'HISTOGRAM_SLICE_H', meta: '1,400 noisy counts (16×16)', state: 'active' },
+      { title: 'FORWARD_FWHT_SPEC', meta: 'FWHT(H) ⊙ FWHT(T)', state: st >= 1 ? 'locked' : 'active' },
+      { title: 'INVERSE_FWHT_CONV', meta: st >= 2 ? 'Bit-exact S[0..255] ✓' : 'O(N log N) convolution', state: st >= 2 ? 'locked' : '' },
+      { title: 'SEED_79500_LOCK', meta: breached ? 'KEY 0xB3 BREACHED ✓' : 'Awaiting apex spire', state: breached ? 'locked' : '' }
     ];
   }
 
-  host.innerHTML = `<div class="pb-flow">${nodes
-    .map(
-      (n, idx) => `
-      <div class="pb-node ${n.state}" data-node-idx="${idx}">
-        <span class="pb-node-title">${idx + 1}. ${n.title}</span>
-        <span class="pb-node-meta">${n.meta}</span>
-      </div>
-      ${
-        idx < nodes.length - 1
-          ? `<div class="pb-wire-svg"><svg viewBox="0 0 24 22" width="24" height="20">
-               <line x1="12" y1="0" x2="12" y2="20" stroke="${n.state === 'locked' ? '#10B981' : '#00F0FF'}" stroke-width="1.5" stroke-dasharray="3 2" class="wire-dash"/>
-               <circle cx="12" cy="10" r="2.6" fill="${n.state === 'locked' ? '#10B981' : '#FFB020'}" class="wire-pulse"/>
-             </svg></div>`
-          : ''
-      }
-    `
-    )
-    .join('')}</div>`;
+  host.innerHTML = `<div class="pb-flow">${nodes.map((n, idx) => `
+    <div class="pb-node ${n.state}" data-node-idx="${idx}">
+      <span class="pb-node-title">${idx + 1}. ${n.title}</span>
+      <span class="pb-node-meta">${n.meta}</span>
+    </div>
+    ${idx < nodes.length - 1 ? `<div class="pb-wire-svg"><svg viewBox="0 0 24 22" width="24" height="20">
+      <line x1="12" y1="0" x2="12" y2="20" stroke="${n.state === 'locked' ? '#10B981' : '#00F0FF'}" stroke-width="1.5" stroke-dasharray="3 2" class="wire-dash"/>
+      <circle cx="12" cy="10" r="2.6" fill="${n.state === 'locked' ? '#10B981' : '#FFB020'}" class="wire-pulse"/>
+    </svg></div>` : ''}
+  `).join('')}</div>`;
 
   host.querySelectorAll('.pb-node').forEach(el => {
     el.addEventListener('click', () => {
       audio.playClick(540, 0.08);
       const idx = Number(el.dataset.nodeIdx);
-      if (appState.contractId === 'xor' && idx === 1) $('btnXorCrib')?.click();
-      else if (appState.contractId === 'carry' && idx === 1) selectCarryBit((appState.carry.probeBit + 1) % 8);
-      else if (appState.contractId === 'speck' && idx === 1) $('btnSpeckPre')?.click();
-      else if (appState.contractId === 'speck' && idx === 2) $('btnSpeckPeel')?.click();
-      else if (appState.contractId === 'trail' && idx <= 2) fireTrailBatch(16);
-      else if (appState.contractId === 'trail' && idx === 3) $('btnTrailLock')?.click();
+      if (id === 'xor' && idx === 1) $('btnXorCrib')?.click();
+      else if (id === 'stream' && idx === 0) $('btnStreamSplit')?.click();
+      else if (id === 'stream' && idx === 1) $('btnStreamK0')?.click();
+      else if (id === 'stream' && idx === 2) $('btnStreamK1')?.click();
+      else if (id === 'carry' && idx === 1) selectCarryBit((appState.carry.probeBit + 1) % 8);
+      else if ((id === 'speck' || id === 'daily') && idx === 1) $('btnSpeckPre')?.click();
+      else if ((id === 'speck' || id === 'daily') && idx === 2) $('btnSpeckPeel')?.click();
+      else if (id === 'trail' && idx <= 2) fireTrailBatch(16);
+      else if (id === 'trail' && idx === 3) $('btnTrailLock')?.click();
+      else if (id === 'bayes' && idx >= 2) $('btnAutoBayes')?.click();
+      else if (id === 'walsh' && idx === 1) advanceWalshStage(1);
+      else if (id === 'walsh' && idx === 2) advanceWalshStage(2);
+      else if (id === 'walsh' && idx === 3) $('btnWalshLock')?.click();
     });
   });
 }
 
 function renderHistograms() {
-  const c = CONTRACTS[appState.contractId];
-  const score = appState.lastScores[appState.contractId];
-  const breached = appState.solved[appState.contractId];
+  const id = appState.contractId;
+  const c = getContract(id);
+  const score = appState.lastScores[id];
+  const breached = Boolean(appState.solved[id]);
 
   $('histRank').textContent = breached
     ? score && score.ops <= c.benchmarks.ops.ideal * 3 ? 'TOP 5% // OPTIMAL' : 'CLEARED // VERIFIED'
@@ -621,24 +835,15 @@ function renderHistograms() {
     { ...c.benchmarks.lines, val: score ? score.lines : '—', yourIdx: score ? (score.lines <= c.benchmarks.lines.ideal + 2 ? 1 : 4) : -1 }
   ];
 
-  $('histogramGrid').innerHTML = specs
-    .map(
-      s => `
-      <div class="hist-card">
-        <div class="hist-card-head">
-          <span>${s.label}</span>
-          <span class="hist-val">${s.val}</span>
-        </div>
-        <div class="hist-bars">
-          ${s.bars.map((h, i) => `<div class="hist-bar ${i === s.yourIdx ? 'yours' : ''}" style="height:${h}%"></div>`).join('')}
-        </div>
-      </div>
-    `
-    )
-    .join('');
+  $('histogramGrid').innerHTML = specs.map(s => `
+    <div class="hist-card">
+      <div class="hist-card-head"><span>${s.label}</span><span class="hist-val">${s.val}</span></div>
+      <div class="hist-bars">${s.bars.map((h, i) => `<div class="hist-bar ${i === s.yourIdx ? 'yours' : ''}" style="height:${h}%"></div>`).join('')}</div>
+    </div>
+  `).join('');
 }
 
-function syncMobilePaneVisibility() {
+function syncLayoutModes() {
   const isCompact = appState.pocketPreview || window.innerWidth <= 960;
   const paperPane = document.querySelector('.panel-paper');
   const probeDock = $('probeDock');
@@ -646,12 +851,17 @@ function syncMobilePaneVisibility() {
   const patchView = $('patchbayView');
   const pyView = $('pythonView');
 
+  appEl.classList.toggle('cinema-mode', appState.cinemaMode && !isCompact);
+  $('btnCinema').classList.toggle('active-cinema', appState.cinemaMode);
+
   if (!isCompact) {
-    paperPane.classList.remove('hidden');
+    paperPane.classList.toggle('hidden', appState.cinemaMode);
+    workbenchPane.classList.toggle('hidden', appState.cinemaMode);
     probeDock.classList.remove('hidden');
-    workbenchPane.classList.remove('hidden');
-    patchView.classList.toggle('hidden', appState.workbenchMode !== 'patchbay');
-    pyView.classList.toggle('hidden', appState.workbenchMode !== 'python');
+    if (!appState.cinemaMode) {
+      patchView.classList.toggle('hidden', appState.workbenchMode !== 'patchbay');
+      pyView.classList.toggle('hidden', appState.workbenchMode !== 'python');
+    }
   } else {
     probeDock.classList.toggle('hidden', appState.mobileTab !== 'probe');
     paperPane.classList.toggle('hidden', appState.mobileTab !== 'paper');
@@ -663,22 +873,22 @@ function syncMobilePaneVisibility() {
     }
   }
 
-  document.querySelectorAll('.mnav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.mtab === appState.mobileTab);
-  });
+  document.querySelectorAll('.mnav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.mtab === appState.mobileTab));
 }
 
 function renderAll() {
-  const c = CONTRACTS[appState.contractId];
-  $('sessionTelemetry').textContent = `SESSION: ${c.code} // ${c.name} · ${c.sourceTag}`;
+  const id = appState.contractId;
+  const c = getContract(id);
+  $('sessionTelemetry').textContent = `${c.code} // ${c.district} · BROKER: ${c.broker}`;
+  $('curOpCode').textContent = c.code;
+  $('curOpName').textContent = c.name;
+  $('btnCurrentOp').classList.toggle('solved', Boolean(appState.solved[id]));
+  $('btnDaily').classList.toggle('active', id === 'daily');
+  $('btnDaily').classList.toggle('solved', Boolean(appState.solved.daily));
+
   $('viewportTitle').textContent = `3D VAULT // ${c.name}`;
   $('hudAct').textContent = c.act;
   $('hudObjective').textContent = c.objective;
-
-  document.querySelectorAll('.contract-pill').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.contract === appState.contractId);
-    btn.classList.toggle('solved', Boolean(appState.solved[btn.dataset.contract]));
-  });
 
   $('btnModePatchbay').classList.toggle('active', appState.workbenchMode === 'patchbay');
   $('btnModePython').classList.toggle('active', appState.workbenchMode === 'python');
@@ -691,21 +901,25 @@ function renderAll() {
   renderPatchbay();
   renderHistograms();
   syncVisuals();
-  syncMobilePaneVisibility();
+  syncLayoutModes();
 
   requestAnimationFrame(() => scene3d.resize());
 }
 
+// ============================================================================
+// REAL PYTHON 3 EXECUTION
+// ============================================================================
 function executePython() {
+  const id = appState.contractId;
   const code = $('pythonEditor').value;
-  appState.pythonBuffers[appState.contractId] = code;
-  const c = CONTRACTS[appState.contractId];
+  appState.pythonBuffers[id] = code;
+  const c = getContract(id);
   let oracleQueries = 0;
   let submittedCorrect = false;
   let submittedValue = null;
 
   let env = {};
-  if (appState.contractId === 'xor') {
+  if (id === 'xor') {
     env = {
       cipher: [...c.data.cipher],
       oracle: {
@@ -717,7 +931,21 @@ function executePython() {
         }
       }
     };
-  } else if (appState.contractId === 'carry') {
+  } else if (id === 'stream') {
+    env = {
+      cipher: [...c.data.cipher],
+      oracle: {
+        submit: (k0, k1) => {
+          oracleQueries += 2;
+          appState.stream.isSplit = true;
+          appState.stream.k0 = k0 & 0xff;
+          appState.stream.k1 = k1 & 0xff;
+          submittedValue = `${hex2(k0)}, ${hex2(k1)}`;
+          if (appState.stream.k0 === c.data.k0 && appState.stream.k1 === c.data.k1) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'carry') {
     env = {
       oracle: {
         test_add_diff: dx => {
@@ -729,32 +957,24 @@ function executePython() {
         submit: dx => {
           oracleQueries++;
           submittedValue = dx & 0xff;
-          if (submittedValue === c.data.secretDelta) {
-            appState.carry.probeBit = 7;
-            submittedCorrect = true;
-          }
+          if (submittedValue === c.data.secretDelta) { appState.carry.probeBit = 7; submittedCorrect = true; }
         }
       }
     };
-  } else if (appState.contractId === 'speck') {
+  } else if (id === 'speck' || id === 'daily') {
+    const localSt = id === 'daily' ? appState.daily : appState.speck;
     env = {
-      x0: c.data.x0,
-      y0: c.data.y0,
-      x1: c.data.x1,
-      y1: c.data.y1,
+      x0: c.data.x0, y0: c.data.y0, x1: c.data.x1, y1: c.data.y1,
       oracle: {
         submit: k0 => {
           oracleQueries++;
           submittedValue = k0 & 0xffff;
-          appState.speck.computedPre = true;
-          if (submittedValue === c.data.secretKey) {
-            appState.speck.recoveredKey = submittedValue;
-            submittedCorrect = true;
-          }
+          localSt.computedPre = true;
+          if (submittedValue === c.data.secretKey) { localSt.recoveredKey = submittedValue; submittedCorrect = true; }
         }
       }
     };
-  } else if (appState.contractId === 'trail') {
+  } else if (id === 'trail') {
     env = {
       low_mask: c.data.lowMask,
       oracle: {
@@ -768,9 +988,41 @@ function executePython() {
         },
         submit: k1 => {
           submittedValue = k1 & 0xffff;
-          const idx = (submittedValue >>> 9) & 0x1f;
-          appState.trail.selectedIdx = idx;
+          appState.trail.selectedIdx = (submittedValue >>> 9) & 0x1f;
           if (submittedValue === c.data.secretK1) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'bayes') {
+    const preds = new Array(c.data.channels.length).fill(null);
+    env = {
+      bit_probs: [...SPECK4_BIT_PROBS],
+      oracle: {
+        channel_count: c.data.channels.length,
+        get_channel_pairs: chId => { oracleQueries++; return c.data.channels[chId].pairs; },
+        classify: (chId, isReal) => {
+          preds[chId] = Boolean(isReal);
+          appState.bayes.tags[chId] = isReal ? 'real' : 'decoy';
+          if (preds.every((p, idx) => p !== null && p === c.data.channels[idx].isReal)) {
+            submittedCorrect = true;
+            submittedValue = '6/6 CHANNELS';
+          }
+        }
+      }
+    };
+  } else if (id === 'walsh') {
+    env = {
+      H: [...c.data.H],
+      T: [...c.data.T],
+      oracle: {
+        submit: k => {
+          oracleQueries = 1400;
+          submittedValue = k & 0xff;
+          appState.walsh.stage = 2;
+          appState.walsh.scores = walshXorConvolve(c.data.H, c.data.T);
+          appState.walsh.peakKey = submittedValue;
+          scene3d.triggerWalshSweep();
+          if (submittedValue === c.data.secretKey) submittedCorrect = true;
         }
       }
     };
@@ -787,11 +1039,11 @@ function executePython() {
 
   const out = [...res.logs];
   if (submittedCorrect) {
-    markBreached(appState.contractId, { queries: Math.max(1, oracleQueries), ops: res.ops, lines: res.lines });
-    out.push(`> [VERIFIED] Contract ${c.code} BREACHED via Python 3 (${res.ops} ops, ${res.lines} lines)!`);
+    markBreached(id, { queries: Math.max(1, oracleQueries), ops: res.ops, lines: res.lines });
+    out.push(`> [VERIFIED] ${c.code} BREACHED via Python 3 (${res.ops} ops, ${res.lines} lines)!`);
   } else {
     audio.playSpark(2);
-    out.push(`> Script finished (${res.ops} ops). Submitted: ${submittedValue === null ? 'none' : submittedValue} — target lock still sealed.`);
+    out.push(`> Script finished (${res.ops} ops). Submitted: ${submittedValue === null ? 'none' : submittedValue} — vault still sealed.`);
   }
   logTerminal(out, true);
   renderAll();
@@ -800,52 +1052,73 @@ function executePython() {
 function switchContract(id) {
   appState.contractId = id;
   scene3d.setMode(id);
+  const c = getContract(id);
   $('pythonEditor').value = appState.pythonBuffers[id];
-  const c = CONTRACTS[id];
   logTerminal([
-    `> Loaded ${c.code} // ${c.name} (${c.sourceTag})`,
-    `> Objective: ${c.objective}`,
-    `> Tip: Click directly on the 3D hologram nodes, use the dock below, or run PYTHON 3.`
+    `> DEPLOYED: ${c.code} // ${c.name} (${c.district})`,
+    `> BRIEF: ${c.briefing}`,
+    `> Interact directly with the 3D hologram, use the dock below, or run PYTHON 3.`
   ], true);
   audio.playClick(440, 0.12);
   renderAll();
 }
 
-document.querySelectorAll('.contract-pill').forEach(btn => {
-  btn.addEventListener('click', () => switchContract(btn.dataset.contract));
+// ============================================================================
+// EVENT WIRING & KEYBOARD SHORTCUTS
+// ============================================================================
+$('btnOpsMap').addEventListener('click', () => opsModal.open(appState, DAILY_CONTRACT));
+$('btnCurrentOp').addEventListener('click', () => opsModal.open(appState, DAILY_CONTRACT));
+$('btnPrevOp').addEventListener('click', () => {
+  const idx = CONTRACT_ORDER.indexOf(appState.contractId);
+  const next = idx <= 0 ? CONTRACT_ORDER.length - 1 : idx - 1;
+  switchContract(CONTRACT_ORDER[next]);
 });
+$('btnNextOp').addEventListener('click', () => {
+  const idx = CONTRACT_ORDER.indexOf(appState.contractId);
+  const next = idx < 0 || idx >= CONTRACT_ORDER.length - 1 ? 0 : idx + 1;
+  switchContract(CONTRACT_ORDER[next]);
+});
+$('btnDaily').addEventListener('click', () => switchContract('daily'));
+
 $('btnFieldNotes').addEventListener('click', () => { appState.paperMode = 'field'; audio.playClick(480, 0.06); renderPaper(); });
 $('btnRigour').addEventListener('click', () => { appState.paperMode = 'rigour'; audio.playClick(620, 0.06); renderPaper(); });
 $('btnModePatchbay').addEventListener('click', () => { appState.workbenchMode = 'patchbay'; audio.playClick(460, 0.06); renderAll(); });
 $('btnModePython').addEventListener('click', () => { appState.workbenchMode = 'python'; audio.playClick(580, 0.06); renderAll(); });
 $('btnBridgePython').addEventListener('click', () => { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; audio.playClick(600, 0.08); renderAll(); });
 $('btnDesktopView').addEventListener('click', () => { appState.pocketPreview = false; renderAll(); });
-$('btnMobileView').addEventListener('click', () => { appState.pocketPreview = true; renderAll(); });
+$('btnMobileView').addEventListener('click', () => { appState.pocketPreview = true; appState.cinemaMode = false; renderAll(); });
+$('btnCinema').addEventListener('click', () => {
+  appState.cinemaMode = !appState.cinemaMode;
+  audio.playClick(appState.cinemaMode ? 680 : 420, 0.08);
+  renderAll();
+});
 $('btnCodex').addEventListener('click', () => {
-  const topicMap = { xor: 'bits', carry: 'carries', speck: 'speck', trail: 'multiround' };
-  codex.open(topicMap[appState.contractId] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition');
+  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', speck: 'speck', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh' };
+  codex.open(topicMap[appState.contractId] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
 });
 $('btnSynth').addEventListener('click', () => {
   const on = audio.toggle();
-  $('synthLabel').textContent = on ? 'SYNTH: LIVE' : 'SYNTH: OFF';
+  $('synthLabel').textContent = on ? 'SYNTH ON' : 'SYNTH';
   $('synthDot').classList.toggle('live', on);
 });
 $('btnRunPy').addEventListener('click', executePython);
 $('btnResetPy').addEventListener('click', () => {
-  appState.pythonBuffers[appState.contractId] = CONTRACTS[appState.contractId].starterPython;
+  appState.pythonBuffers[appState.contractId] = getContract(appState.contractId).starterPython;
   $('pythonEditor').value = appState.pythonBuffers[appState.contractId];
   audio.playClick(300, 0.07);
 });
 $('pythonEditor').addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-    e.preventDefault();
-    executePython();
-  }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); executePython(); }
 });
 document.querySelectorAll('.mnav-btn').forEach(btn => {
   btn.addEventListener('click', () => { appState.mobileTab = btn.dataset.mtab; audio.playClick(500, 0.05); renderAll(); });
 });
-window.addEventListener('resize', () => { syncMobilePaneVisibility(); scene3d.resize(); });
+window.addEventListener('keydown', e => {
+  if (document.activeElement === $('pythonEditor')) return;
+  if (e.key === 'f' || e.key === 'F') { appState.cinemaMode = !appState.cinemaMode; renderAll(); }
+  else if (e.key === 'm' || e.key === 'M') $('btnSynth').click();
+});
+window.addEventListener('resize', () => { syncLayoutModes(); scene3d.resize(); });
 
 switchContract('xor');
 function animate() {
