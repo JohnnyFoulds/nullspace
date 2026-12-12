@@ -12,10 +12,11 @@ export function getOperativeRank(solvedCount) {
 }
 
 export class OpsMapModal {
-  constructor(audio, onSelectContract, onImportSave) {
+  constructor(audio, onSelectContract, onImportSave, onOpenForge) {
     this.audio = audio;
     this.onSelectContract = onSelectContract;
     this.onImportSave = onImportSave;
+    this.onOpenForge = onOpenForge;
     this.pillarFilter = 'ALL';
     this.tierFilter = 'ALL';
     this.mount();
@@ -171,7 +172,8 @@ export class OpsMapModal {
       <section class="rig-bar">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div class="filter-group">${pillarBtns}</div>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-amber-sm" id="btnOpenForge">⚡ CIPHER FORGE</button>
             <button class="btn-ghost-sm" id="btnExportSave">EXPORT SAVE</button>
             <button class="btn-ghost-sm" id="btnImportSave">IMPORT</button>
           </div>
@@ -216,6 +218,11 @@ export class OpsMapModal {
         this.close();
         this.onSelectContract(card.dataset.launch);
       });
+    });
+
+    this.overlay.querySelector('#btnOpenForge')?.addEventListener('click', () => {
+      this.close();
+      this.onOpenForge?.();
     });
 
     const exportBtn = this.overlay.querySelector('#btnExportSave');

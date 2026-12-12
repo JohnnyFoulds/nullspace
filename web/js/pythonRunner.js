@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd, crtCombine, icbrt, centeredMod } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -92,8 +92,14 @@ function transpilePython(src) {
       }
     }
 
-    // Python integer division //
-    e = e.replace(/([^/\s]+)\s*\/\/\s*([^/\s]+)/g, 'Math.floor(($1) / ($2))');
+    // Python list method .append(...) -> .push(...)
+    e = e.replace(/\.append\(/g, '.push(');
+
+    // Python string repetition: "0" * (expr) or '0' * n
+    e = e.replace(/(['"])([^'"]*)\1\s*\*\s*(\([^)]+\)|[a-zA-Z_]\w*|\d+)/g, (_, q, str, count) => `${q}${str}${q}.repeat(${count})`);
+
+    // Python integer division // (handles parenthesized LHS/RHS like (p - 1) // q)
+    e = e.replace(/(\([^)]+\)|[a-zA-Z_]\w*(?:\[[^\]]+\])?|\d+)\s*\/\/\s*(\([^)]+\)|[a-zA-Z_]\w*(?:\[[^\]]+\])?|\d+)/g, 'Math.floor(($1) / ($2))');
 
     // Python inline ternary: A if COND else B
     // 1) Parenthesized ternary: (A if COND else B)
@@ -289,6 +295,9 @@ export function runPythonExploit(code, env) {
     pow: (a, b, m) => (m === undefined ? Math.pow(a, b) : b < 0 ? modPow(modInv(a, m), -b, m) : modPow(a, b, m)),
     mod_inv: modInv,
     gcd,
+    crt_combine: crtCombine,
+    icbrt,
+    centered_mod: centeredMod,
     isqrt: n => Math.floor(Math.sqrt(n)),
     list: arr => Array.from(arr),
     set: arr => Array.from(new Set(arr)),

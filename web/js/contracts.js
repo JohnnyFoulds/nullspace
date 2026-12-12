@@ -21,6 +21,10 @@ import {
   buildFermatRsaProblem,
   buildEcdsaNonceReuseProblem,
   buildIntegralZeroProblem,
+  buildPohligHellmanProblem,
+  buildHastadRsaProblem,
+  buildTimingOracleProblem,
+  buildToyLweProblem,
   hex2,
   hex4
 } from './crypto.js';
@@ -80,20 +84,24 @@ const C12_FAULT = buildBellcoreFaultProblem();
 // OP-13: Paper Audit — Falsifying a Flawed 2-Round Speck32/64 Preprint
 const C13_AUDIT = auditSpeck2Preprint(2048, 79500);
 
-// OP-14..OP-18: Academic Corpus Expansion
+// OP-14..OP-22: Academic Corpus Expansion (Waves 1 & 2)
 const C14_ECB = buildEcbGhostProblem();
 const C15_CBC = buildCbcOracleProblem();
 const C16_FERMAT = buildFermatRsaProblem();
 const C17_ECDSA = buildEcdsaNonceReuseProblem();
 const C18_INTEGRAL = buildIntegralZeroProblem();
+const C19_POHLIG = buildPohligHellmanProblem();
+const C20_HASTAD = buildHastadRsaProblem();
+const C21_TIMING = buildTimingOracleProblem(2049);
+const C22_LWE = buildToyLweProblem(2026);
 
 export const OPERATIVE_RANKS = [
   { min: 0, title: 'INITIATE', badge: 'CLR-0' },
   { min: 3, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
   { min: 7, title: 'ARX BREAKER', badge: 'CLR-2' },
-  { min: 11, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
-  { min: 15, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
-  { min: 18, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
+  { min: 12, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
+  { min: 17, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
+  { min: 22, title: 'NULLSPACE ARCHITECT', badge: 'CLR-Ω' }
 ];
 
 export const CONTRACTS = {
@@ -1054,10 +1062,214 @@ for cid in range(oracle.chip_count):
       ops: { label: 'OPS', bars: [85, 55, 32, 20, 12, 6], ideal: 180 },
       lines: { label: 'FOOTPRINT', bars: [48, 92, 62, 28, 14, 8], ideal: 8 }
     }
+  },
+
+  pohlig: {
+    id: 'pohlig',
+    act: 'ACT 11B // SMOOTH GROUP ORDER',
+    code: 'OP-19',
+    shortName: 'Pohlig-H',
+    name: 'SMOOTH ORBIT',
+    district: 'RELAY RING · DH GATEWAY',
+    broker: 'ACADEMIC CORPUS // POHLIG–HELLMAN',
+    rewardModule: 'CRT ORBIT STITCHER',
+    sourceTag: 'PILLAR II · POHLIG–HELLMAN + CRT',
+    briefing: 'A Diffie-Hellman relay picked prime p = 211—whose group order p - 1 = 210 = 2 × 3 × 5 × 7 is completely smooth! Project 2^x ≡ h (mod 211) onto the 4 tiny gear subgroups and stitch them via the Chinese Remainder Theorem to recover x in 17 steps!',
+    intelDrop: 'DH SECRET x = 173 RECOVERED VIA CRT: Always use safe primes p = 2q + 1 (large prime subgroup order) so Pohlig-Hellman cannot shatter the discrete log into tiny gears!',
+    data: C19_POHLIG,
+    objective: 'Project 2^x ≡ h (mod 211) into subgroups of orders 2, 3, 5, and 7 to find (x mod 2, x mod 3, x mod 5, x mod 7), then recombine via CRT.',
+    paperTitle: 'PREPRINT 19-P // POHLIG–HELLMAN SUBGROUP REDUCTION',
+    paperFieldNotes: `
+      <h3>Shattering a Big Clock into Four Tiny Gears</h3>
+      <p>The group order <code>p − 1 = 210</code> factors cleanly into <code>2 × 3 × 5 × 7</code>. Raising both sides of <code>g^x ≡ h (mod p)</code> to the power <code>210 / q</code> collapses the whole 210-step clock into a tiny <strong>q-tooth gear</strong>!</p>
+      <p>Solving each tiny gear independently takes only <code>2 + 3 + 5 + 7 = 17</code> checks instead of 210. Then the <button class="codex-link" data-codex="pohlig">Chinese Remainder Theorem (CRT)</button> locks all 4 gear notches into the exact unique exponent <code>x = 173</code>!</p>
+      <p class="highlight"><strong>Watch the 3D Planetary Gears:</strong> Crack each subgroup ring (mod 2, 3, 5, 7) to align all four golden notches, then fire CRT STITCH!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Pohlig–Hellman 1978) — Smooth-Order DLog Complexity</h3>
+      <p>If <code>|G| = p − 1 = ∏ q_i^{e_i}</code>, projecting into each prime-power subgroup reduces discrete log complexity from <code>O(√p)</code> down to <code>O(∑ e_i (log p + √q_i))</code>:</p>
+      <div class="eq-box">(g^{(p-1)/q_i})^{x mod q_i} ≡ h^{(p-1)/q_i} (mod p) &nbsp;⇒&nbsp; x = CRT({x mod q_i})</div>
+    `,
+    marginNote: '"Four tiny gears spinning independently: 2 + 3 + 5 + 7 = 17 checks instead of 210. For 2048-bit DH with smooth p-1, this turns millennia into milliseconds." — V.',
+    starterPython: `# Real Python 3 — Pohlig-Hellman + CRT Discrete Log (OP-19!)
+# Available: p (211), g (2), h, factors ([2,3,5,7]), pow(a,b,m), crt_combine(rems, mods), oracle.submit(x)
+
+rems = []
+for q in factors:
+    exp = (p - 1) // q
+    gq = pow(g, exp, p)
+    hq = pow(h, exp, p)
+    for r in range(q):
+        if pow(gq, r, p) == hq:
+            rems.append(r)
+            break
+
+x = crt_combine(rems, factors)
+print("SUBGROUP REMAINDERS:", rems, "-> CRT SECRET x =", x)
+oracle.submit(x)
+`,
+    benchmarks: {
+      queries: { label: 'SUB-ORBITS', bars: [95, 42, 22, 12, 8, 4], ideal: 4 },
+      ops: { label: 'OPS', bars: [90, 56, 30, 18, 10, 6], ideal: 45 },
+      lines: { label: 'FOOTPRINT', bars: [44, 90, 62, 30, 15, 8], ideal: 13 }
+    }
+  },
+
+  hastad: {
+    id: 'hastad',
+    act: 'ACT 12B // LOW-EXPONENT RSA',
+    code: 'OP-20',
+    shortName: 'Hastad e=3',
+    name: 'HASTAD BROADCAST',
+    district: 'ORBITAL COMMS · RSA-3',
+    broker: 'ACADEMIC CORPUS // HÅSTAD 1988',
+    rewardModule: 'CRT CUBE-ROOT PRISM',
+    sourceTag: 'PILLAR II · HÅSTAD BROADCAST RSA ATTACK',
+    briefing: 'Syndicate command sent the SAME unpadded numeric dispatch M to 3 regional relays using public exponent e = 3 across distinct RSA moduli N₁=1927, N₂=3127, N₃=5893. Combine all 3 ciphertexts via CRT to reconstruct exact M³ and take its integer cube root—without factoring ANY modulus!',
+    intelDrop: 'DISPATCH M = 1,337 RECOVERED WITHOUT FACTORING A SINGLE RSA KEY: Textbook RSA with small e=3 and no randomized OAEP padding collapses completely under broadcast!',
+    data: C20_HASTAD,
+    objective: 'Recombine (c₁ mod N₁), (c₂ mod N₂), (c₃ mod N₃) via CRT to obtain C = M³ < N₁N₂N₃, then compute exact integer cube root M = icbrt(C).',
+    paperTitle: 'PREPRINT 20-H // HÅSTAD BROADCAST ATTACK ON TEXTBOOK RSA',
+    paperFieldNotes: `
+      <h3>Breaking Three RSA Vaults Without Factoring Any of Them</h3>
+      <p>When a sender encrypts the same message <code>M</code> under <code>e = 3</code> to three different recipients (<code>N₁, N₂, N₃</code>), we intercept:</p>
+      <p><code>c₁ ≡ M³ (mod N₁)</code>, <code>c₂ ≡ M³ (mod N₂)</code>, <code>c₃ ≡ M³ (mod N₃)</code>.</p>
+      <p>By the <button class="codex-link" data-codex="hastad">Chinese Remainder Theorem</button>, these three clues uniquely determine <code>M³ mod (N₁·N₂·N₃)</code>. Because <code>M &lt; N₁, N₂, N₃</code>, we have <code>M³ &lt; N₁·N₂·N₃</code>—meaning the modulo <strong>never wrapped at all</strong>! Take a plain integer cube root <code>∛C</code> and <code>M = 1337</code> pops right out!</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Håstad 1988) — Small-Exponent Broadcast Insecurity</h3>
+      <p>Given <code>e</code> pairwise-coprime RSA moduli <code>N₁, …, N_e</code> and unpadded ciphertexts <code>c_i ≡ M^e (mod N_i)</code> with <code>0 ≤ M &lt; min_i N_i</code>:</p>
+      <div class="eq-box">C = CRT({c_i}, {N_i}) = M^e ∈ ℤ &nbsp;⇒&nbsp; M = ⌊C^{1/e}⌋</div>
+      <p>Remediated in practice by randomized padding schemes (RSA-OAEP / PKCS#1 v2.2).</p>
+    `,
+    marginNote: '"You never factored N₁, N₂, or N₃—yet you decrypted all three RSA transmissions in 3 lines of Python. That is why textbook RSA is forbidden in production." — V.',
+    starterPython: `# Real Python 3 — Håstad Broadcast Attack on e = 3 RSA (OP-20!)
+# Available: moduli ([N1, N2, N3]), ciphers ([c1, c2, c3]), crt_combine(rems, mods), icbrt(n), oracle.submit(M)
+
+C = crt_combine(ciphers, moduli)
+M = icbrt(C)
+print("CRT COMBINED M^3 =", C, "-> EXACT CUBE ROOT M =", M)
+oracle.submit(M)
+`,
+    benchmarks: {
+      queries: { label: 'CIPHERS', bars: [95, 36, 18, 10, 6, 4], ideal: 3 },
+      ops: { label: 'OPS', bars: [92, 48, 24, 14, 10, 6], ideal: 6 },
+      lines: { label: 'FOOTPRINT', bars: [55, 92, 58, 28, 14, 8], ideal: 4 }
+    }
+  },
+
+  timing: {
+    id: 'timing',
+    act: 'ACT 09B // MICROSECOND SIDE-CHANNEL',
+    code: 'OP-21',
+    shortName: 'Timing MAC',
+    name: 'TIMING LEAK',
+    district: 'EDGE API · AUTH VERIFIER',
+    broker: 'ACADEMIC CORPUS // KOCHER 1996',
+    rewardModule: 'CHRONOMETER TIMING PROBER',
+    sourceTag: 'PILLAR IV · EARLY-EXIT TIMING ORACLE',
+    briefing: 'The edge gateway compares your 4-hex-digit MAC token one character at a time and exits immediately on the first mismatch! Every correct prefix character adds +22 µs of server latency. Measure microsecond spikes across 0–F to steal the secret auth token!',
+    intelDrop: 'MAC TOKEN "A7F3" STOLEN VIA LATENCY SPIKES: Early-exit string comparison reduces 16⁴ = 65,536 brute-force guesses to just 4 × 16 = 64 timing probes! Always use constant-time compare (hmac.compare_digest).',
+    data: C21_TIMING,
+    objective: 'Probe candidate hex digits (0–F) left-to-right via oracle.measure_us(guess), averaging 3 samples to defeat jitter and lock the slowest-responding hex digit at each position.',
+    paperTitle: 'PREPRINT 21-T // EARLY-EXIT MAC TIMING SIDE-CHANNEL',
+    paperFieldNotes: `
+      <h3>When a Server Takes 22 Microseconds Longer to Say "No"</h3>
+      <p>A careless developer checks your auth token with <code>if guess == secret:</code>. Inside the CPU, string comparison stops on the <strong>very first wrong character</strong>!</p>
+      <p>When your guess matches the first hex digit, the loop survives one extra iteration and takes <code>+22 µs</code> longer. Even with <code>±2.4 µs</code> network jitter, averaging 3 timing probes per digit turns <button class="codex-link" data-codex="timing">latency into a glowing beacon</button>!</p>
+      <p class="highlight"><strong>Exponential Collapse:</strong> Cracking 4 hex characters drops from <code>16⁴ = 65,536</code> guesses down to just <code>4 × 16 = 64</code> timing measurements!</p>
+    `,
+    paperRigour: `
+      <h3>Side-Channel Model (Kocher 1996 · Crosby–Wallach 2009)</h3>
+      <p>Let <code>T(g) = T₀ + Δt · lcp(g, s) + ε</code> with prefix match length <code>lcp</code> and zero-mean network jitter <code>ε</code>. Averaging <code>k</code> trials reduces noise variance by <code>1/k</code>, isolating each byte sequentially in <code>O(k · |Σ| · L)</code> probes rather than <code>O(|Σ|^L)</code>.</p>
+      <div class="eq-box">Countermeasure: constant-time XOR accumulation (hmac.compare_digest)</div>
+    `,
+    marginNote: '"Click SCAN NEXT DIGIT to watch the 3D 16-column chronometer spike on the true hex character—then see how clean the 14-line Python 3 timing extractor is." — V.',
+    starterPython: `# Real Python 3 — Remote Microsecond MAC Timing Attack (OP-21!)
+# Available: hex_chars ("0123456789ABCDEF"), oracle.measure_us(guess), oracle.submit(token)
+
+found = ""
+for pos in range(4):
+    best_ch = "0"
+    best_us = -1.0
+    for ch in hex_chars:
+        probe = found + ch + ("0" * (3 - pos))
+        avg_us = (oracle.measure_us(probe) + oracle.measure_us(probe) + oracle.measure_us(probe)) / 3.0
+        if avg_us > best_us:
+            best_us = avg_us
+            best_ch = ch
+    found = found + best_ch
+    print(f"POS {pos}: LOCKED '{best_ch}' (avg {best_us:.1f} us)")
+
+oracle.submit(found)
+`,
+    benchmarks: {
+      queries: { label: 'PROBES', bars: [45, 88, 64, 34, 18, 10], ideal: 192 },
+      ops: { label: 'OPS', bars: [48, 86, 62, 32, 18, 10], ideal: 260 },
+      lines: { label: 'FOOTPRINT', bars: [42, 90, 62, 30, 15, 8], ideal: 14 }
+    }
+  },
+
+  lwe: {
+    id: 'lwe',
+    act: 'ACT 10B // POST-QUANTUM LWE',
+    code: 'OP-22',
+    shortName: 'Toy-LWE',
+    name: 'NOISY LWE',
+    district: 'QUANTUM SHIELD · ML-KEM LAB',
+    broker: 'ACADEMIC CORPUS // REGEV 2005',
+    rewardModule: 'LWE ERROR DECODER',
+    sourceTag: 'PILLAR III · LEARNING WITH ERRORS (POST-QUANTUM)',
+    briefing: 'You have reached the foundation of post-quantum cryptography (NIST ML-KEM / Kyber): Learning With Errors (LWE)! Twelve public equations hide secret vector s = (s₀, s₁) mod 97 behind tiny noise e ∈ {-1, 0, +1}. Exploit the low dimension by inverting 9 error hypotheses to snap the noisy hyperplane into focus!',
+    intelDrop: 'POST-QUANTUM LWE SECRET s = (19, 43) RECOVERED: Without tiny noise e, Gaussian elimination solves linear equations instantly. In real Kyber (n=512..1024), guessing the noise takes 2^128+ ops—making LWE quantum-resistant!',
+    data: C22_LWE,
+    objective: 'Test the 9 bounded error pairs (e₀, e₁) ∈ {-1, 0, +1}² on the first two samples mod 97, invert the 2×2 matrix to get candidate s = (s₀, s₁), and lock the unique s whose residuals stay within ±1 across all 12 samples.',
+    paperTitle: 'PREPRINT 22-Q // LEARNING WITH ERRORS & QUANTUM RESISTANCE',
+    paperFieldNotes: `
+      <h3>Why a Tiny Pinch of Noise Protects the Post-Quantum Internet</h3>
+      <p>Normal linear equations <code>a₀·s₀ + a₁·s₁ ≡ b (mod 97)</code> are trivial to solve with high-school algebra. <button class="codex-link" data-codex="lwe">Oded Regev's 2005 LWE breakthrough</button> adds a tiny random nudge <code>e ∈ {-1, 0, +1}</code> to every equation!</p>
+      <p>Because our lab instance is only 2-dimensional with tiny error <code>{-1, 0, +1}</code>, there are only <code>3 × 3 = 9</code> possible noise pairs <code>(e₀, e₁)</code> on the first two samples! Try all 9, invert the 2×2 matrix mod 97, and check which <code>s = (s₀, s₁)</code> keeps all 12 residuals inside <code>[-1, +1]</code>!</p>
+      <p class="highlight"><strong>The Big Insight:</strong> In real NIST ML-KEM (Kyber), dimension <code>n = 768</code> makes <code>3⁷⁶⁸</code> completely unreachable—even for a quantum computer!</p>
+    `,
+    paperRigour: `
+      <h3>Definition (Regev 2005 · NIST FIPS 203 ML-KEM) — Search-LWE</h3>
+      <p>Given samples <code>(a_i, b_i) ∈ ℤ_q^n × ℤ_q</code> where <code>b_i ≡ ⟨a_i, s⟩ + e_i (mod q)</code> with small error <code>|e_i| ≤ B</code>, recover <code>s ∈ ℤ_q^n</code>:</p>
+      <div class="eq-box">s* = A⁻¹(b − e*) mod q &nbsp;&nbsp;s.t.&nbsp;&nbsp; ‖b − A·s*‖_∞ (centered mod q) ≤ 1</div>
+      <p>Reduces in worst-case to GapSVP / SIVP on lattices (connecting OP-10 LLL directly to post-quantum security).</p>
+    `,
+    marginNote: '"You just broke a low-dimension LWE instance—and discovered firsthand why real Kyber needs dimension n ≥ 512 and wide discrete Gaussian noise." — V.',
+    starterPython: `# Real Python 3 — Low-Dimension LWE Error-Hypothesis Solver (OP-22!)
+# Available: q (97), samples (12 rows of [a0, a1, b]), mod_inv(a, m), centered_mod(v, q), oracle.submit(s0, s1)
+
+a00, a01, b0 = samples[0]
+a10, a11, b1 = samples[1]
+det = ((a00 * a11 - a01 * a10) % q + q) % q
+det_inv = mod_inv(det, q)
+
+for e0 in [-1, 0, 1]:
+    for e1 in [-1, 0, 1]:
+        r0 = b0 - e0
+        r1 = b1 - e1
+        s0 = (((a11 * r0 - a01 * r1) * det_inv) % q + q) % q
+        s1 = (((-a10 * r0 + a00 * r1) * det_inv) % q + q) % q
+        max_err = 0
+        for row in samples:
+            err = abs(centered_mod(row[2] - (row[0] * s0 + row[1] * s1), q))
+            if err > max_err:
+                max_err = err
+        if max_err <= 1:
+            print("LWE HYPERPLANE LOCKED! s =", [s0, s1], "| max residual =", max_err)
+            oracle.submit(s0, s1)
+`,
+    benchmarks: {
+      queries: { label: 'SAMPLES', bars: [92, 46, 24, 14, 9, 5], ideal: 12 },
+      ops: { label: 'OPS', bars: [85, 58, 32, 18, 12, 6], ideal: 220 },
+      lines: { label: 'FOOTPRINT', bars: [40, 88, 66, 32, 16, 8], ideal: 18 }
+    }
   }
 };
 
-export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'linear', 'bsgs', 'fermat', 'ecdsa', 'integral', 'bayes', 'cpa', 'bellcore', 'lattice', 'walsh', 'audit'];
+export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'linear', 'bsgs', 'fermat', 'ecdsa', 'timing', 'integral', 'bayes', 'pohlig', 'hastad', 'cpa', 'bellcore', 'lattice', 'lwe', 'walsh', 'audit'];
 
 export function buildDailyContract(dateStr) {
   const b = generateDailyBounty(dateStr);

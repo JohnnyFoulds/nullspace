@@ -771,6 +771,131 @@ export function buildIntegralZeroProblem() {
   return { chips };
 }
 
+// ============================================================================
+// CRT & INTEGER CUBE ROOT HELPERS (SHARED BY OP-19 & OP-20)
+// ============================================================================
+export function crtCombine(remainders, moduli) {
+  let M = 1n;
+  for (const m of moduli) M *= BigInt(m);
+  let total = 0n;
+  for (let i = 0; i < moduli.length; i++) {
+    const mi = BigInt(moduli[i]);
+    const Mi = M / mi;
+    const yi = BigInt(modInv(Number(Mi % mi), Number(mi)));
+    total = (total + BigInt(remainders[i]) * Mi * yi) % M;
+  }
+  return Number((total + M) % M);
+}
+
+export function icbrt(n) {
+  const bn = BigInt(n);
+  if (bn <= 0n) return 0;
+  let x = BigInt(Math.round(Math.cbrt(Number(bn))));
+  while ((x + 1n) ** 3n <= bn) x++;
+  while (x ** 3n > bn) x--;
+  return Number(x);
+}
+
+// ============================================================================
+// OP-19: POHLIG-HELLMAN + CRT SMOOTH DISCRETE LOG (PILLAR II)
+// ============================================================================
+/**
+ * Prime p = 211 has smooth group order p - 1 = 210 = 2 * 3 * 5 * 7.
+ * Generator g = 2 is a primitive root mod 211! Secret x = 173.
+ * Solving x mod 2, 3, 5, 7 takes only 2+3+5+7 = 17 checks instead of 210.
+ */
+export function buildPohligHellmanProblem() {
+  const p = 211;
+  const g = 2;
+  const factors = [2, 3, 5, 7];
+  const secretX = 173;
+  const h = modPow(g, secretX, p);
+  const subRemainders = factors.map(q => secretX % q);
+  return { p, g, h, factors, secretX, subRemainders };
+}
+
+// ============================================================================
+// OP-20: HASTAD BROADCAST RSA ATTACK (e = 3 + CRT + INTEGER CUBE ROOT)
+// ============================================================================
+/**
+ * Real RSA broadcast with e = 3 across 3 distinct pairwise-coprime moduli N1, N2, N3
+ * (all primes ≡ 2 mod 3 so gcd(3, phi(Ni)) == 1!).
+ * Secret dispatch M = 1337 satisfies M^3 = 2,390,007,053 < N1 * N2 * N3 = 35.5B.
+ */
+export function buildHastadRsaProblem() {
+  const e = 3;
+  const M = 1337;
+  const moduli = [41 * 47, 53 * 59, 71 * 83]; // [1927, 3127, 5893]
+  const ciphers = moduli.map(N => modPow(M, e, N));
+  return { e, M, moduli, ciphers };
+}
+
+// ============================================================================
+// OP-21: REMOTE MICROSECOND MAC TIMING SIDE-CHANNEL (PILLAR IV)
+// ============================================================================
+export function buildTimingOracleProblem(seed = 2049) {
+  const secretHex = 'A7F3';
+  const hexChars = '0123456789ABCDEF';
+  let callCounter = 0;
+
+  function measureTimeUs(guessStr) {
+    callCounter++;
+    const g = String(guessStr).toUpperCase().padEnd(4, '0').slice(0, 4);
+    let matched = 0;
+    for (let i = 0; i < 4; i++) {
+      if (g[i] === secretHex[i]) matched++;
+      else break;
+    }
+    // Deterministic realistic network jitter ±2.4 µs per probe
+    const h = Math.imul(seed ^ (callCounter * 2654435761), 0x85ebca6b) >>> 0;
+    const jitter = (((h & 0xff) / 255) - 0.5) * 4.8;
+    const baseUs = 42.0 + matched * 22.0 + jitter;
+    return Number(baseUs.toFixed(2));
+  }
+
+  return { secretHex, hexChars, measureTimeUs };
+}
+
+// ============================================================================
+// OP-22: POST-QUANTUM TOY-LWE (LEARNING WITH ERRORS / ML-KEM FOUNDATIONS)
+// ============================================================================
+export function buildToyLweProblem(seed = 2026) {
+  const q = 97;
+  const secretS = [19, 43];
+  const rng = mulberry32(seed);
+  const samples = [];
+  // Generate 12 public LWE samples (a0, a1, b) where b ≡ a0*s0 + a1*s1 + e (mod 97), e in {-1, 0, +1}
+  // Ensure the first two rows have invertible determinant mod 97!
+  const fixedA = [
+    [17, 29],
+    [41, 13]
+  ];
+  for (let i = 0; i < 12; i++) {
+    const a0 = i < 2 ? fixedA[i][0] : (rng() % (q - 1)) + 1;
+    const a1 = i < 2 ? fixedA[i][1] : (rng() % (q - 1)) + 1;
+    const err = (rng() % 3) - 1; // exact tiny bounded error in {-1, 0, +1}
+    const b = (((a0 * secretS[0] + a1 * secretS[1] + err) % q) + q) % q;
+    samples.push([a0, a1, b]);
+  }
+  return { q, secretS, samples };
+}
+
+export function centeredMod(val, q) {
+  let r = ((val % q) + q) % q;
+  if (r > q / 2) r -= q;
+  return r;
+}
+
+export function scoreLweCandidate(samples, s0, s1, q = 97) {
+  let maxErr = 0;
+  const residuals = samples.map(([a0, a1, b]) => {
+    const r = centeredMod(b - (a0 * s0 + a1 * s1), q);
+    if (Math.abs(r) > maxErr) maxErr = Math.abs(r);
+    return r;
+  });
+  return { maxErr, residuals };
+}
+
 
 
 

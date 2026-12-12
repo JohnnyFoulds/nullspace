@@ -339,10 +339,74 @@ export const CODEX_ARTICLES = {
     `,
     links: ['xor', 'linear', 'speck'],
     sandbox: 'linear'
+  },
+
+  pohlig: {
+    id: 'pohlig',
+    tier: 'OPERATIVE',
+    title: 'Pohlig–Hellman & CRT',
+    source: 'PILLAR II · POHLIG–HELLMAN (1978)',
+    summary: 'Factor a smooth group order p−1 into tiny primes, crack each tiny gear, and stitch via CRT.',
+    intuition: `
+      <p>If a Diffie-Hellman prime has smooth order <code>p − 1 = 2 × 3 × 5 × 7 = 210</code>, raising <code>g^x ≡ h</code> to <code>210/q</code> collapses the puzzle into a tiny <code>q</code>-tooth gear. Solve each tiny gear and combine them with the Chinese Remainder Theorem!</p>
+    `,
+    rigour: `
+      <p>Reduces DLP in a group of order <code>∏ q_i^{e_i}</code> to <code>O(∑ e_i (log p + √q_i))</code>—mandating safe primes <code>p = 2q + 1</code> or prime-order elliptic curves.</p>
+    `,
+    links: ['bsgs', 'mod', 'hastad'],
+    sandbox: 'bsgs'
+  },
+
+  hastad: {
+    id: 'hastad',
+    tier: 'OPERATIVE',
+    title: 'Håstad Broadcast RSA',
+    source: 'PILLAR II · HÅSTAD (1988)',
+    summary: 'Three unpadded e=3 RSA ciphertexts for the same M reveal M³ via CRT — take ∛C directly!',
+    intuition: `
+      <p>Encrypting the exact same message <code>M</code> with <code>e = 3</code> to three different RSA moduli <code>N₁, N₂, N₃</code> lets CRT reconstruct <code>C = M³</code> without wrapping—so a plain cube root recovers <code>M</code> without factoring anything!</p>
+    `,
+    rigour: `
+      <p>With <code>M &lt; min_i N_i</code>, <code>M^e &lt; ∏ N_i</code>, so CRT lifts <code>c_i ≡ M^e (mod N_i)</code> to exact integer <code>M^e ∈ ℤ</code>. Prevented by randomized RSA-OAEP padding.</p>
+    `,
+    links: ['rsa', 'pohlig', 'bellcore'],
+    sandbox: 'bellcore'
+  },
+
+  timing: {
+    id: 'timing',
+    tier: 'CORE',
+    title: 'Timing Side-Channels',
+    source: 'PILLAR IV · KOCHER (1996)',
+    summary: 'Early-exit byte comparisons leak prefix match length in microseconds — turning O(16^L) into O(16·L).',
+    intuition: `
+      <p>When a server checks an auth token with standard <code>==</code>, it stops on the first wrong byte. Each matching prefix character adds a measurable microsecond delay—averaging 3 probes cancels jitter and leaks the secret byte-by-byte!</p>
+    `,
+    rigour: `
+      <p>Non-constant-time equality leaks <code>lcp(guess, secret)</code>. Production code must accumulate bitwise XOR across all bytes in constant time (<code>hmac.compare_digest</code>).</p>
+    `,
+    links: ['cpa', 'modes', 'bellcore'],
+    sandbox: 'cpa'
+  },
+
+  lwe: {
+    id: 'lwe',
+    tier: 'FRONTIER',
+    title: 'Learning With Errors (LWE)',
+    source: 'PILLAR III · REGEV (2005) · NIST ML-KEM',
+    summary: 'Adding tiny bounded noise e to modular linear equations powers post-quantum Kyber / ML-KEM.',
+    intuition: `
+      <p>Without noise, <code>A·s ≡ b (mod q)</code> falls instantly to Gaussian elimination. Adding tiny error <code>e ∈ {-1, 0, +1}</code> hides <code>s</code> inside a noisy hyperplane cloud—easy to break in 2D (9 error guesses), yet quantum-hard in 768D!</p>
+    `,
+    rigour: `
+      <p>Regev (2005) proved average-case Search-LWE is as hard as worst-case lattice problems (GapSVP/SIVP), forming the mathematical bedrock of NIST FIPS 203 (ML-KEM / Kyber).</p>
+    `,
+    links: ['lattice', 'mod', 'multiround'],
+    sandbox: 'lattice'
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'cpa', 'bsgs', 'rsa', 'ecdsa', 'bellcore', 'lattice', 'walsh', 'audit', 'multiround'];
+export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'bellcore', 'lattice', 'lwe', 'walsh', 'audit', 'multiround'];
 
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
@@ -482,6 +546,10 @@ export class CodexController {
     if (id === 'rsa') return Boolean(s.fermat);
     if (id === 'ecdsa') return Boolean(s.ecdsa);
     if (id === 'integral') return Boolean(s.integral);
+    if (id === 'pohlig') return Boolean(s.pohlig);
+    if (id === 'hastad') return Boolean(s.hastad);
+    if (id === 'timing') return Boolean(s.timing);
+    if (id === 'lwe') return Boolean(s.lwe);
     if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
     return false;
   }
@@ -1079,26 +1147,30 @@ export class CodexController {
 
   renderConstellationGraph(pane) {
     const pos = {
-      bits: [48, 155],
-      xor: [132, 82],
-      mod: [132, 228],
-      stream: [222, 34],
-      modes: [222, 98],
-      rotate: [222, 162],
-      carries: [222, 224],
-      bsgs: [222, 282],
-      speck: [332, 128],
-      rsa: [332, 214],
-      ecdsa: [332, 282],
-      linear: [446, 40],
-      integral: [446, 104],
-      bayes: [446, 168],
-      bellcore: [446, 232],
-      lattice: [446, 288],
-      cpa: [565, 225],
-      walsh: [565, 84],
-      audit: [565, 155],
-      multiround: [690, 145]
+      bits: [46, 175],
+      xor: [128, 96],
+      mod: [128, 254],
+      stream: [216, 36],
+      modes: [216, 100],
+      rotate: [216, 164],
+      carries: [216, 228],
+      bsgs: [216, 294],
+      speck: [320, 128],
+      timing: [320, 200],
+      rsa: [320, 266],
+      pohlig: [320, 330],
+      linear: [432, 36],
+      integral: [432, 100],
+      bayes: [432, 164],
+      hastad: [432, 230],
+      ecdsa: [432, 294],
+      bellcore: [432, 356],
+      walsh: [552, 82],
+      audit: [552, 152],
+      cpa: [552, 222],
+      lattice: [552, 294],
+      lwe: [664, 294],
+      multiround: [664, 140]
     };
     const shortLabels = {
       bits: 'Bits & Hex',
@@ -1112,11 +1184,15 @@ export class CodexController {
       linear: 'Matsui LAT',
       integral: 'Integral 0',
       bayes: 'Bayes LLR',
+      timing: 'Timing MAC',
       cpa: 'CHES CPA',
       walsh: 'Walsh FWHT',
       lattice: 'Lattice LLL',
+      lwe: 'PQC LWE',
       bsgs: 'BSGS DLog',
+      pohlig: 'Pohlig CRT',
       rsa: 'Fermat RSA',
+      hastad: 'Hastad e=3',
       ecdsa: 'ECDSA Reuse',
       bellcore: 'CRT Fault',
       audit: 'Paper Audit',
@@ -1124,11 +1200,12 @@ export class CodexController {
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'modes'], ['xor', 'rotate'],
-      ['mod', 'carries'], ['mod', 'bsgs'], ['mod', 'rsa'], ['bsgs', 'ecdsa'], ['rsa', 'bellcore'],
-      ['ecdsa', 'lattice'], ['rotate', 'speck'], ['carries', 'speck'], ['modes', 'speck'],
+      ['mod', 'carries'], ['mod', 'bsgs'], ['mod', 'rsa'], ['bsgs', 'pohlig'], ['bsgs', 'ecdsa'],
+      ['rsa', 'hastad'], ['rsa', 'bellcore'], ['modes', 'timing'], ['timing', 'cpa'],
+      ['ecdsa', 'lattice'], ['lattice', 'lwe'], ['rotate', 'speck'], ['carries', 'speck'], ['modes', 'speck'],
       ['speck', 'linear'], ['speck', 'integral'], ['speck', 'bayes'], ['linear', 'walsh'],
       ['integral', 'walsh'], ['bayes', 'walsh'], ['bayes', 'cpa'], ['cpa', 'bellcore'],
-      ['bayes', 'audit'], ['walsh', 'multiround'], ['audit', 'multiround'], ['lattice', 'multiround']
+      ['bayes', 'audit'], ['walsh', 'multiround'], ['audit', 'multiround'], ['lwe', 'multiround']
     ];
 
     const linesSvg = edges.map(([a, b]) => {
@@ -1160,7 +1237,7 @@ export class CodexController {
       <h2 class="cx-art-title">From Light Switches to 14-Round Walsh Cryptanalysis</h2>
       <p class="cx-art-summary">Mastered concepts ignite emerald as you breach campaign contracts. Amber nodes mark frontier research.</p>
       <div class="cx-sandbox-card" style="padding:10px;overflow-x:auto;">
-        <svg viewBox="0 0 775 340" width="100%" style="min-width:540px;display:block;">
+        <svg viewBox="0 0 740 404" width="100%" style="min-width:540px;display:block;">
           ${linesSvg}
           ${nodesSvg}
         </svg>

@@ -227,6 +227,10 @@ export class VaultScene3D {
     this.cbcGroup = this.buildCbcAssembly();
     this.ecdsaGroup = this.buildEcdsaAssembly();
     this.integralGroup = this.buildIntegralAssembly();
+    this.pohligGroup = this.buildPohligAssembly();
+    this.hastadGroup = this.buildHastadAssembly();
+    this.timingGroup = this.buildTimingAssembly();
+    this.lweGroup = this.buildLweAssembly();
 
     this.rootGroup.add(
       this.xorGroup,
@@ -245,7 +249,11 @@ export class VaultScene3D {
       this.ecbGroup,
       this.cbcGroup,
       this.ecdsaGroup,
-      this.integralGroup
+      this.integralGroup,
+      this.pohligGroup,
+      this.hastadGroup,
+      this.timingGroup,
+      this.lweGroup
     );
   }
 
@@ -1250,6 +1258,188 @@ export class VaultScene3D {
   }
 
   // ===========================================================================
+  // 18. OP-19: 3D Concentric Planetary CRT Gears (Pohlig-Hellman mod 2,3,5,7)
+  // ===========================================================================
+  buildPohligAssembly() {
+    const group = new THREE.Group();
+    this.phRings = [];
+    const mods = [2, 3, 5, 7];
+    const radii = [0.78, 1.25, 1.72, 2.2];
+
+    mods.forEach((m, idx) => {
+      const holder = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(radii[idx], 0.036, 10, 48),
+        new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = Math.PI / 2;
+      holder.add(ring);
+
+      const notch = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        new THREE.MeshBasicMaterial({ color: COL_AMBER })
+      );
+      notch.position.set(radii[idx], 0, 0);
+      holder.add(notch);
+
+      holder.position.y = (idx - 1.5) * 0.34;
+      group.add(holder);
+      this.phRings.push({ holder, ring, notch, mod: m, locked: false, targetAngle: 0 });
+    });
+
+    this.phCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 2.2, 12),
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending })
+    );
+    group.add(this.phCore);
+
+    this.phPlaque = createHologramPlaque('p-1 = 2 × 3 × 5 × 7 (SMOOTH!)', '#00F0FF', 2.45);
+    this.phPlaque.position.set(0, 1.72, 0);
+    group.add(this.phPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 19. OP-20: 3D Triple-Prism CRT Broadcast Convergence (Hastad RSA e=3)
+  // ===========================================================================
+  buildHastadAssembly() {
+    const group = new THREE.Group();
+    this.hsPrisms = [];
+    this.hsBeams = [];
+    const cols = [COL_CYAN, COL_AMBER, 0xa78bfa];
+    const labels = ['N₁ = 1927', 'N₂ = 3127', 'N₃ = 5893'];
+
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * Math.PI * 2 - Math.PI / 2;
+      const px = Math.cos(ang) * 2.15;
+      const pz = Math.sin(ang) * 2.15;
+      const mesh = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.95, 4),
+        new THREE.MeshPhysicalMaterial({ color: 0x0b1628, emissive: cols[i], emissiveIntensity: 0.55, roughness: 0.18, metalness: 0.8, flatShading: true })
+      );
+      mesh.position.set(px, 0, pz);
+      group.add(mesh);
+
+      const beam = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(px, 0, pz), new THREE.Vector3(0, 0, 0)]),
+        new THREE.LineBasicMaterial({ color: cols[i], transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending })
+      );
+      group.add(beam);
+
+      const lbl = createHologramPlaque(labels[i], i === 0 ? '#00F0FF' : i === 1 ? '#FFB020' : '#A78BFA', 1.45);
+      lbl.position.set(px, 0.96, pz);
+      group.add(lbl);
+
+      this.hsPrisms.push(mesh);
+      this.hsBeams.push(beam);
+    }
+
+    this.hsCore = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.62, 0),
+      new THREE.MeshPhysicalMaterial({ color: 0x081a24, emissive: COL_AMBER, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.8, flatShading: true })
+    );
+    this.hsCoreWire = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.65, 0)),
+      new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+    );
+    this.hsCore.add(this.hsCoreWire);
+    group.add(this.hsCore);
+
+    this.hsPlaque = createHologramPlaque('3× RSA (e=3) BROADCAST INTERCEPT', '#FFB020', 2.5);
+    this.hsPlaque.position.set(0, -1.96, 0);
+    group.add(this.hsPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 20. OP-21: 3D 16-Column Live Microsecond Timing Histogram (Timing Side-Channel)
+  // ===========================================================================
+  buildTimingAssembly() {
+    const group = new THREE.Group();
+    const barGeo = new THREE.BoxGeometry(0.24, 1.0, 0.24);
+    barGeo.translate(0, 0.5, 0);
+    this.tmInstanced = new THREE.InstancedMesh(
+      barGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 }),
+      16
+    );
+    this.tmHeights = new Float32Array(16).fill(0.28);
+    this.tmTargets = new Float32Array(16).fill(0.28);
+    for (let i = 0; i < 16; i++) {
+      this._dummy.position.set((i - 7.5) * 0.34, -1.35, 0);
+      this._dummy.scale.set(1, 0.28, 1);
+      this._dummy.updateMatrix();
+      this.tmInstanced.setMatrixAt(i, this._dummy.matrix);
+      this.tmInstanced.setColorAt(i, this._color.setHex(COL_CYAN));
+    }
+    this.tmInstanced.instanceMatrix.needsUpdate = true;
+    this.tmInstanced.instanceColor.needsUpdate = true;
+    group.add(this.tmInstanced);
+
+    this.tmSlots = [];
+    for (let s = 0; s < 4; s++) {
+      const lbl = createHologramPlaque('?', '#00F0FF', 1.25);
+      lbl.position.set((s - 1.5) * 1.22, 1.36, 0);
+      group.add(lbl);
+      this.tmSlots.push(lbl);
+    }
+
+    this.tmPlaque = createHologramPlaque('CHRONOMETER READY · +22 µs PER MATCH', '#00F0FF', 2.5);
+    this.tmPlaque.position.set(0, -1.85, 0);
+    group.add(this.tmPlaque);
+    return group;
+  }
+
+  // ===========================================================================
+  // 21. OP-22: 3D Post-Quantum LWE Noisy Hyperplane Cloud (mod 97)
+  // ===========================================================================
+  buildLweAssembly() {
+    const group = new THREE.Group();
+    const planeGeo = new THREE.PlaneGeometry(4.4, 4.4, 10, 10);
+    this.lwePlane = new THREE.Mesh(
+      planeGeo,
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.14, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    this.lwePlaneWire = new THREE.LineSegments(
+      new THREE.WireframeGeometry(planeGeo),
+      new THREE.LineBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.45 })
+    );
+    this.lwePlane.add(this.lwePlaneWire);
+    this.lwePlane.rotation.x = -Math.PI / 2;
+    group.add(this.lwePlane);
+
+    this.lweDots = [];
+    this.lweStems = [];
+    const dotGeo = new THREE.SphereGeometry(0.11, 10, 10);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const rad = 0.85 + (i % 3) * 0.58;
+      const x = Math.cos(ang) * rad;
+      const z = Math.sin(ang) * rad;
+      const dot = new THREE.Mesh(
+        dotGeo,
+        new THREE.MeshBasicMaterial({ color: COL_AMBER })
+      );
+      dot.position.set(x, 0.9 * (i % 2 === 0 ? 1 : -1), z);
+      dot.userData = { targetY: dot.position.y };
+      group.add(dot);
+
+      const stem = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0, z), new THREE.Vector3(x, dot.position.y, z)]),
+        new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.65 })
+      );
+      group.add(stem);
+      this.lweDots.push(dot);
+      this.lweStems.push(stem);
+    }
+
+    this.lwePlaque = createHologramPlaque('LWE NOISE CLOUD · 12 SAMPLES mod 97', '#FFB020', 2.55);
+    this.lwePlaque.position.set(0, -1.82, 0);
+    group.add(this.lwePlaque);
+    return group;
+  }
+
+  // ===========================================================================
   // PUBLIC STATE UPDATES
   // ===========================================================================
   setMode(mode) {
@@ -1271,6 +1461,10 @@ export class VaultScene3D {
     this.cbcGroup.visible = mode === 'cbc';
     this.ecdsaGroup.visible = mode === 'ecdsa';
     this.integralGroup.visible = mode === 'integral';
+    this.pohligGroup.visible = mode === 'pohlig';
+    this.hastadGroup.visible = mode === 'hastad';
+    this.timingGroup.visible = mode === 'timing';
+    this.lweGroup.visible = mode === 'lwe';
     this.breached = false;
     this.breachPulse = 0;
 
@@ -1280,12 +1474,14 @@ export class VaultScene3D {
       this.targetYaw = 0.1; this.targetPitch = 0.18; this.distance = 7.1;
     } else if (mode === 'trail') {
       this.targetYaw = 0.0; this.targetPitch = 0.34; this.distance = 7.6;
-    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral') {
+    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral' || mode === 'timing') {
       this.targetYaw = 0.16; this.targetPitch = 0.2; this.distance = 7.5;
     } else if (mode === 'ecb') {
       this.targetYaw = 0.12; this.targetPitch = 0.14; this.distance = 6.9;
-    } else if (mode === 'ecdsa') {
-      this.targetYaw = 0.32; this.targetPitch = 0.25; this.distance = 6.8;
+    } else if (mode === 'ecdsa' || mode === 'hastad' || mode === 'pohlig') {
+      this.targetYaw = 0.32; this.targetPitch = 0.36; this.distance = 7.2;
+    } else if (mode === 'lwe') {
+      this.targetYaw = 0.45; this.targetPitch = 0.38; this.distance = 7.2;
     } else if (mode === 'bayes') {
       this.targetYaw = 0.2; this.targetPitch = 0.22; this.distance = 7.5;
     } else if (mode === 'walsh' || mode === 'linear') {
@@ -1793,6 +1989,87 @@ export class VaultScene3D {
     );
   }
 
+  updatePohligVisuals(solvedMods, secretX, breached) {
+    this.breached = breached;
+    const count = solvedMods.filter(v => v !== null).length;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : count > 0 ? COL_AMBER : COL_CYAN);
+    this.phCore.material.color.setHex(breached ? COL_EMERALD : COL_AMBER);
+    this.phCore.material.opacity = breached ? 0.95 : 0.35 + count * 0.12;
+    this.phRings.forEach((r, idx) => {
+      const val = solvedMods[idx];
+      r.locked = val !== null;
+      const col = breached ? COL_EMERALD : r.locked ? COL_AMBER : COL_CYAN;
+      r.ring.material.color.setHex(col);
+      r.notch.material.color.setHex(breached ? COL_EMERALD : r.locked ? COL_AMBER : COL_CYAN);
+      if (r.locked) r.targetAngle = (val / r.mod) * Math.PI * 2;
+    });
+    updateHologramPlaque(
+      this.phPlaque,
+      breached ? `CRT LOCKED: x = ${secretX} ✓` : `SUB-ORBITS LOCKED: ${count} / 4`,
+      breached ? '#10B981' : count > 0 ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  updateHastadVisuals(combined, M, breached) {
+    this.breached = breached;
+    const col = breached ? COL_EMERALD : combined ? COL_AMBER : COL_CYAN;
+    this.coreGlow.material.color.setHex(col);
+    this.hsCore.material.emissive.setHex(col);
+    this.hsCore.material.emissiveIntensity = breached ? 1.2 : combined ? 0.8 : 0.4;
+    this.hsCoreWire.material.color.setHex(col);
+    this.hsBeams.forEach(b => { b.material.opacity = breached || combined ? 0.98 : 0.55; });
+    updateHologramPlaque(
+      this.hsPlaque,
+      breached ? `CUBE ROOT M = ${M} DECRYPTED ✓` : combined ? 'CRT M³ = 2,389,979,753 · TAKE ∛C' : '3× RSA (e=3) BROADCAST INTERCEPT',
+      breached ? '#10B981' : '#FFB020'
+    );
+  }
+
+  updateTimingVisuals(foundStr, lastTimings, peakIdx, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : foundStr.length > 0 ? COL_AMBER : COL_CYAN);
+    const maxT = Math.max(80, ...lastTimings);
+    const minT = Math.min(38, ...lastTimings.filter(v => v > 0));
+    for (let i = 0; i < 16; i++) {
+      const v = lastTimings[i] || 42;
+      const norm = Math.max(0.15, (v - minT) / Math.max(1, maxT - minT));
+      this.tmTargets[i] = 0.25 + norm * 2.15;
+      const isPeak = i === peakIdx;
+      this.tmInstanced.setColorAt(i, this._color.setHex(isPeak ? (breached ? COL_EMERALD : COL_AMBER) : COL_CYAN));
+    }
+    this.tmInstanced.instanceColor.needsUpdate = true;
+
+    for (let s = 0; s < 4; s++) {
+      const ch = foundStr[s] || '?';
+      updateHologramPlaque(this.tmSlots[s], ch, foundStr[s] ? '#10B981' : '#00F0FF');
+    }
+    updateHologramPlaque(
+      this.tmPlaque,
+      breached ? `TOKEN "${foundStr}" STOLEN VIA TIMING ✓` : foundStr.length > 0 ? `PREFIX LOCKED: "${foundStr}" (${foundStr.length}/4)` : 'CHRONOMETER READY · +22 µs PER MATCH',
+      breached ? '#10B981' : foundStr.length > 0 ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  updateLweVisuals(residuals, solved, secretS, breached) {
+    this.breached = breached;
+    const col = breached || solved ? COL_EMERALD : COL_AMBER;
+    this.coreGlow.material.color.setHex(breached || solved ? COL_EMERALD : COL_CYAN);
+    this.lwePlane.material.color.setHex(breached || solved ? COL_EMERALD : COL_CYAN);
+    this.lwePlaneWire.material.color.setHex(breached || solved ? COL_EMERALD : COL_CYAN);
+    this.lweDots.forEach((dot, i) => {
+      const r = residuals ? residuals[i] : (i % 2 === 0 ? 18 : -16);
+      const y = Math.max(-1.45, Math.min(1.45, r * (solved || breached ? 0.16 : 0.055)));
+      dot.userData.targetY = y;
+      dot.material.color.setHex(col);
+      this.lweStems[i].material.color.setHex(col);
+    });
+    updateHologramPlaque(
+      this.lwePlaque,
+      breached || solved ? `LWE LOCKED: s = (${secretS[0]}, ${secretS[1]}) · |e| ≤ 1 ✓` : 'LWE NOISE CLOUD · 12 SAMPLES mod 97',
+      breached || solved ? '#10B981' : '#FFB020'
+    );
+  }
+
   updateAuditVisuals(ranAudit, measured, trueProb, breached) {
     this.breached = breached;
     this.coreGlow.material.color.setHex(breached ? COL_EMERALD : ranAudit ? COL_AMBER : COL_CRIMSON);
@@ -1904,7 +2181,7 @@ export class VaultScene3D {
   render(audioEnergy = 0) {
     this.time += 0.016;
     if (!this.dragging) {
-      if (this.mode === 'trail' || this.mode === 'ecb' || this.mode === 'cbc' || this.mode === 'integral') this.targetYaw = Math.sin(this.time * 0.28) * 0.34;
+      if (this.mode === 'trail' || this.mode === 'ecb' || this.mode === 'cbc' || this.mode === 'integral' || this.mode === 'timing') this.targetYaw = Math.sin(this.time * 0.28) * 0.34;
       else if (this.mode === 'walsh') this.targetYaw += 0.003;
       else this.targetYaw += 0.0022;
     }
@@ -2140,6 +2417,37 @@ export class VaultScene3D {
       this.intChips.forEach((c, idx) => {
         c.mesh.rotation.y = this.time * 0.5 + idx * 0.6;
         c.ring.rotation.z = this.time * 1.2 * (idx % 2 === 0 ? 1 : -1);
+      });
+    } else if (this.mode === 'pohlig') {
+      this.phRings.forEach((r, idx) => {
+        if (r.locked || this.breached) {
+          r.holder.rotation.y += (r.targetAngle - r.holder.rotation.y) * 0.12;
+        } else {
+          r.holder.rotation.y = this.time * (0.4 + idx * 0.22) * (idx % 2 === 0 ? 1 : -1);
+        }
+      });
+    } else if (this.mode === 'hastad') {
+      this.hsPrisms.forEach((p, i) => { p.rotation.y = this.time * 0.75 + i; });
+      this.hsCore.rotation.y = this.time * (this.breached ? 1.2 : 0.45);
+      this.hsCore.rotation.x = this.time * 0.35;
+    } else if (this.mode === 'timing') {
+      let dirty = false;
+      for (let i = 0; i < 16; i++) {
+        const cur = this.tmHeights[i], tgt = this.tmTargets[i];
+        if (Math.abs(tgt - cur) > 0.002) { this.tmHeights[i] = cur + (tgt - cur) * 0.15; dirty = true; }
+        this._dummy.position.set((i - 7.5) * 0.34, -1.35, 0);
+        this._dummy.scale.set(1, this.tmHeights[i], 1);
+        this._dummy.updateMatrix();
+        this.tmInstanced.setMatrixAt(i, this._dummy.matrix);
+      }
+      if (dirty) this.tmInstanced.instanceMatrix.needsUpdate = true;
+    } else if (this.mode === 'lwe') {
+      this.lweDots.forEach((dot, i) => {
+        const ty = dot.userData.targetY ?? 0;
+        dot.position.y += (ty - dot.position.y) * 0.12;
+        const pos = this.lweStems[i].geometry.attributes.position;
+        pos.setY(1, dot.position.y);
+        pos.needsUpdate = true;
       });
     }
 

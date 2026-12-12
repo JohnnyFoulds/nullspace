@@ -1,6 +1,6 @@
 # NULLSPACE
 
-Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural 4-bus Web Audio synthesis, dual Patchbay / Python 3 workbench, 4D Curriculum Taxonomy & 3-Star Mastery, 20-article interactive Codex wiki with live playgrounds, and responsive Desktop RIG / Cinema `[F]` / Mobile POCKET layouts).
+Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural 4-bus Web Audio synthesis, dual Patchbay / Python 3 workbench, 4D Curriculum Taxonomy & 3-Star Mastery, 24-article interactive Codex wiki with live playgrounds, Cipher Forge shareable `#forge=` URLs, and responsive Desktop RIG / Cinema `[F]` / Mobile POCKET layouts).
 
 ## Quick Start
 
@@ -8,11 +8,11 @@ Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build st
 # Serve locally on http://127.0.0.1:8080
 make serve
 
-# Run automated math, ontology, and Python 3 exploit verification (18 ops + Daily Bounty)
+# Run automated math, ontology, Cipher Forge, and Python 3 exploit verification (22 ops + Daily Bounty)
 make test
 ```
 
-## 4D Curriculum & 18 Verified Operations
+## 4D Curriculum & 22 Verified Operations
 
 See [`TAXONOMY.md`](TAXONOMY.md) for the complete 5-Pillar × 5-Tier (`T0`–`T4`) ontology, prerequisite graph, and 3-Star Mastery rubric (`★` Breached · `★★` Python 3 · `★★★` Pareto Optimal).
 
@@ -29,14 +29,19 @@ See [`TAXONOMY.md`](TAXONOMY.md) for the complete 5-Pillar × 5-Tier (`T0`–`T4
 | **T2** | **OP-11** | **Orbit Collision** | Public-Key | **Shanks Baby-Step Giant-Step** Discrete Logarithm (`O(√p)` in `ℤ*_97`) | 3D Modular Orbital Interferometer |
 | **T2** | **OP-16** | **Close Primes** | Public-Key | **Fermat Factorization** (`N = a² - b²`) on close RSA primes | 3D Twin-Branch Prime Cleaver |
 | **T2** | **OP-17** | **Nonce Reuse** | Public-Key | **ECDSA Repeated-Nonce Attack** recovering nonce `k` and master key `d` | 3D Dual-Signature Intersection Chamber |
+| **T2** | **OP-21** | **Timing Leak** | HW / Lab | **Early-Exit MAC Timing Side-Channel** (`+22 µs` latency spikes, Kocher 1996) | 16-Column Live 3D Chronometer Histogram |
 | **T3** | **OP-18** | **Integral Zero** | Symmetric | **Knudsen–Wagner / Todo Integral (Zero-Sum)** 16-input ALL-set distinguisher | 4-Chip 3D Cancellation Chamber |
 | **T3** | **OP-06** | **Bayes Mirror** | Symmetric | Real 4-round **Speck32/64** half-transparent last-round Bayes LLR distinguisher | 16-Satellite Polarizing Signal Sphere |
+| **T3** | **OP-19** | **Smooth Orbit** | Public-Key | **Pohlig–Hellman + CRT** smooth-order discrete log (`p = 211`, `2·3·5·7`) | 4 Concentric 3D Planetary CRT Gears |
+| **T3** | **OP-20** | **Hastad Broadcast** | Public-Key | **Håstad `e = 3` Broadcast RSA** — CRT + integer cube root (`M = 1,337`) | 3D Triple-Prism CRT Convergence Chamber |
 | **T3** | **OP-09** | **Power Pulse** | HW / Lab | **CHES Correlation Power Analysis (CPA)** — Hamming Weight & Pearson sonar | 3D Power-Trace Waterfall + 64-Key Sonar |
 | **T3** | **OP-12** | **Fault Line** | HW / Lab | **Bellcore CRT-RSA Fault Attack** (`p = gcd(|s - s'|, N)`) from 1 glitch | 3D Twin-Branch CRT Fault Cleaver |
 | **T3** | **OP-10** | **Sheared Lattice** | Lattice / PQC | **Lagrange–Gauss / LLL Lattice Basis Reduction** (Fibonacci shear → 90° SVP) | 3D Sheared Holographic Crystal Lattice |
+| **T4** | **OP-22** | **Noisy LWE** | Lattice / PQC | **Post-Quantum Learning With Errors (LWE / ML-KEM)** error-hypothesis decoder | 3D Noisy Hyperplane Cloud (`mod 97`) |
 | **T4** | **OP-07** | **Black Vault // 79500** | Symmetric | Exact 256-key **Fast Walsh–Hadamard Transform (FWHT)** XOR-convolution | 16×16 Instanced 3D Spectral Terrain |
 | **T4** | **OP-13** | **Paper Audit // Flaw** | HW / Lab | **Empirical Falsification** of a flawed 2-round Speck32/64 proof | 3D Theory-vs-Reality Discrepancy Chamber |
 | **—** | **DAILY** | **Zero-Day Bounty** | Symmetric | Date-seeded real Speck32/64 bounty + shareable Breach Receipt | Seeded Speck32/64 Core |
+| **—** | **FORGE** | **Cipher Forge** | Custom | Shareable zero-backend `#forge=` custom XOR, Speck32 & ECDSA vaults | Matching 3D Hologram |
 
 See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritized roadmap.
 
@@ -56,11 +61,12 @@ See [`BACKLOG.md`](BACKLOG.md) for the live implementation tracker and prioritiz
     └── js/
         ├── main.js             # Cyberdeck UI, raycasting, 3-star mastery & orchestration
         ├── ontology.js         # 5-Pillar × 5-Tier taxonomy, prereq graph & mastery engine
-        ├── scene3d.js          # 17 procedural 3D cryptographic vault visualizers
-        ├── contracts.js        # 18 campaign dossiers + Daily Zero-Day Bounty
-        ├── crypto.js           # Speck32/64, ECB/CBC, LAT, FWHT, BSGS, RSA, ECDSA, CPA, LLL
+        ├── forge.js            # Cipher Forge shareable #forge= custom challenge builder
+        ├── scene3d.js          # 21 procedural 3D cryptographic vault visualizers
+        ├── contracts.js        # 22 campaign dossiers + Daily Zero-Day Bounty
+        ├── crypto.js           # Speck32/64, ECB/CBC, LAT, FWHT, BSGS, Pohlig, RSA, ECDSA, LWE, CPA, LLL
         ├── pythonRunner.js     # Fast sandboxed Python 3 exploit runner (< 5 ms)
-        ├── codex.js            # 20-article Codex wiki, live sandboxes & SVG Constellation
+        ├── codex.js            # 24-article Codex wiki, live sandboxes & SVG Constellation
         ├── opsModal.js         # Taxonomy-filtered Ops Hub, Recommended Op & Save Codes
         ├── audio.js            # Procedural 4-bus Web Audio synth engine + mixer
         └── oscilloscope.js     # Live carrier & leak trace canvas
