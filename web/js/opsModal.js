@@ -12,12 +12,13 @@ export function getOperativeRank(solvedCount) {
 }
 
 export class OpsMapModal {
-  constructor(audio, onSelectContract, onImportSave, onOpenForge, onOpenDrill) {
+  constructor(audio, onSelectContract, onImportSave, onOpenForge, onOpenDrill, onResetAll) {
     this.audio = audio;
     this.onSelectContract = onSelectContract;
     this.onImportSave = onImportSave;
     this.onOpenForge = onOpenForge;
     this.onOpenDrill = onOpenDrill;
+    this.onResetAll = onResetAll;
     this.pillarFilter = 'ALL';
     this.tierFilter = 'ALL';
     this.mount();
@@ -178,6 +179,7 @@ export class OpsMapModal {
             <button class="btn-amber-sm" id="btnOpenForge">⚡ CIPHER FORGE</button>
             <button class="btn-ghost-sm" id="btnExportSave">EXPORT SAVE</button>
             <button class="btn-ghost-sm" id="btnImportSave">IMPORT</button>
+            <button class="btn-danger-sm" id="btnResetAll" title="Clear all solved progress and replay from scratch">↺ RESET ALL</button>
           </div>
         </div>
         <div class="filter-group" style="margin-top:6px;">${tierBtns}</div>
@@ -220,6 +222,13 @@ export class OpsMapModal {
         this.close();
         this.onSelectContract(card.dataset.launch);
       });
+    });
+
+    this.overlay.querySelector('#btnResetAll')?.addEventListener('click', () => {
+      if (window.confirm('Reset ALL puzzle progress, mastery stars, and scores back to 0/26?')) {
+        this.close();
+        this.onResetAll?.();
+      }
     });
 
     this.overlay.querySelector('#btnOpenDrill')?.addEventListener('click', () => {

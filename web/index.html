@@ -145,7 +145,7 @@
 
           <!-- Non-Intrusive First-Play 3-Step Guide (Auto-dismissible) -->
           <div id="firstPlayGuide" class="first-guide hidden">
-            <span><strong>FIRST RUN:</strong> 1) Click any glowing 3D bit switch (or <code>+128..+1</code> below) · 2) Try <strong>⚡ CRIB SHORTCUT</strong> · 3) Click any cyan link for the <strong>CODEX</strong> or switch to <strong>PYTHON 3</strong></span>
+            <span><strong>HOW TO SOLVE:</strong> 1) Compare intercepted byte <code>C[0]</code> vs target letter <code>'N'</code> below · 2) Flip each switch where the bits DIFFER so <code>C[0] ⊕ MASK = 'N'</code> · 3) Watch <code>NODE:79500</code> appear, then click <strong>VERIFY KEY</strong>!</span>
             <button id="btnDismissGuide" class="btn-ghost-sm">GOT IT</button>
           </div>
 
@@ -187,10 +187,10 @@
         <!-- Real Python 3 Code Editor -->
         <div id="pythonView" class="workbench-area hidden">
           <div class="py-toolbar">
-            <span class="py-badge" id="pyModeBadge">PYTHON 3 · REFERENCE</span>
+            <span class="py-badge" id="pyModeBadge">PY3 · CHALLENGE</span>
             <div class="py-actions">
-              <button id="btnChallengePy" class="btn-amber-sm" title="Blank out the core formula to solve it yourself as a coding puzzle">CHALLENGE</button>
-              <button id="btnResetPy" class="btn-ghost-sm" title="Restore full working reference script">SOLUTION</button>
+              <button id="btnChallengePy" class="btn-ghost-sm" title="Reset to blank # TODO challenge scaffold">TODO</button>
+              <button id="btnResetPy" class="btn-amber-sm" title="Reveal worked reference solution to study">SOLUTION</button>
               <button id="btnRunPy" class="btn-primary-sm">▶ RUN</button>
             </div>
           </div>

@@ -497,8 +497,8 @@ export class VaultScene3D {
     this.carryEscapeBead = new THREE.Mesh(beadGeo, new THREE.MeshBasicMaterial({ color: COL_EMERALD, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }));
     group.add(this.carryEscapeBead);
 
-    this.carryMsbPlaque = createHologramPlaque('MSB ESCAPE · Pr=1.00', '#10B981', 1.5);
-    this.carryMsbPlaque.position.set(-2.4, 1.88, 0);
+    this.carryMsbPlaque = createHologramPlaque('MSB ESCAPE · Pr=1.00', '#10B981', 1.9);
+    this.carryMsbPlaque.position.set(0, -1.92, 0);
     this.carryMsbPlaque.visible = false;
     group.add(this.carryMsbPlaque);
 

@@ -1890,3 +1890,113 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
 .py-actions { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
 .py-actions button { white-space: nowrap; flex-shrink: 0; }
 .py-badge { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Danger reset button + Puzzle Deduction inputs */
+.btn-danger-sm {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  color: #fb7185;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.btn-danger-sm:hover { background: rgba(244, 63, 94, 0.28); color: #fff; }
+
+.deduce-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: rgba(5, 13, 24, 0.85);
+  border: 1px solid rgba(0, 240, 255, 0.24);
+  border-radius: 5px;
+  padding: 6px 9px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.deduce-input {
+  background: rgba(3, 8, 16, 0.95);
+  border: 1px solid var(--cyan);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 4px;
+  width: 108px;
+  text-transform: uppercase;
+}
+.deduce-input:focus { outline: none; box-shadow: 0 0 8px rgba(0, 240, 255, 0.45); }
+
+.xor-align-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  text-align: center;
+}
+.xor-align-cell {
+  background: rgba(6, 14, 26, 0.8);
+  border: 1px solid var(--border-dim);
+  border-radius: 4px;
+  padding: 3px 2px;
+  line-height: 1.25;
+}
+.xor-align-cell.match { border-color: rgba(16, 185, 129, 0.65); background: rgba(16, 185, 129, 0.12); }
+.xor-align-cell.miss { border-color: rgba(255, 176, 32, 0.5); }
+
+.nibble-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.nibble-dial {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(5, 14, 26, 0.9);
+  border: 1px solid var(--border-hi);
+  border-radius: 5px;
+  padding: 2px 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+}
+.nibble-dial button {
+  background: rgba(0, 240, 255, 0.12);
+  border: none;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-weight: 800;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.nibble-dial button:hover { background: rgba(0, 240, 255, 0.3); color: #fff; }
+
+.cand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+}
+.cand-btn {
+  background: rgba(6, 14, 26, 0.85);
+  border: 1px solid var(--border-hi);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  text-align: left;
+}
+.cand-btn:hover { border-color: var(--cyan); background: rgba(0, 240, 255, 0.12); }
+.cand-btn.selected { border-color: var(--amber); background: rgba(255, 176, 32, 0.16); color: #fff; }
+.cand-btn.correct { border-color: var(--emerald); background: rgba(16, 185, 129, 0.18); color: var(--emerald); }
