@@ -2394,3 +2394,13 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
 @media (max-width: 720px) { .btn-academy { padding-left: 6px; padding-right: 6px; } }
 /* Long Codex articles scroll instead of squashing their cards */
 .codex-article > * { flex-shrink: 0; }
+
+/* Offline build update prompt */
+.ns-update-toast {
+  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 9999; display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  background: rgba(6, 12, 24, 0.97); border: 1px solid rgba(255, 176, 32, 0.6); border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 16px rgba(255, 176, 32, 0.18);
+  font-family: var(--mono); font-size: 11px; color: var(--text); max-width: calc(100vw - 24px); flex-wrap: wrap;
+}
+.ns-update-toast strong { color: var(--amber); }

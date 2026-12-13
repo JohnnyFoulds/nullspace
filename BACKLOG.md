@@ -49,6 +49,7 @@ Single source of truth for implemented features, curriculum taxonomy progress, a
 - [x] **Per-Op BEFORE YOU START strips + 26×3 Socratic hint ladders** (`web/js/hints.js`: NUDGE → METHOD → WORKED STEP with real verified numbers).
 - [x] **Python fidelity fixes** — Python `%`/`//` semantics and precedence, tuple swaps, function-level scoping, chained comparisons, `^`/`&` vs `==` precedence, string-safe keyword rewriting, `not in`, filtered comprehensions, `str/sorted/zip/divmod`, Python-style printing; 25 regression cases in `make test`.
 - [x] **Content accuracy audit** — independent audit of all 26 ops + Codex; math/claim corrections applied.
+- [x] **Offline installable app (PWA)** — `manifest.webmanifest`, generated icons, `web/sw.js` precaching all of `web/` with a content-hash version produced by `tools/build_sw.mjs`; `make test` regenerates and checks it, pre-commit hook blocks stale builds, in-game UPDATE READY prompt; verified in airplane mode (all 26 ops, Academy, 3D) and across a version bump. **Standing rule: every deployment ships a regenerated `web/sw.js`.**
 - [x] **GitHub Remote & Live Vercel Production Deployment** — Published to `https://github.com/JohnnyFoulds/nullspace` and deployed live to `https://nullspace-game.vercel.app` (zero-build static `web/` deployment).
 - [x] **Automated Verification (`make test`)** — All 26 operations + Cipher Forge round-trip + 60s Drill generator + 4D Ontology integrity + Daily Bounty + starter Python 3 exploits verified mathematically.
 

@@ -39,6 +39,9 @@ import { OpsMapModal, getOperativeRank } from './opsModal.js';
 import { getOpStars, renderStarsText, getRecommendedNextOp } from './ontology.js';
 import { CipherForgeModal, decodeForgePayload, buildForgedContract } from './forge.js';
 import { SpeedDrillModal } from './drill.js';
+import { initOffline } from './offline.js';
+
+initOffline();
 
 const TODAY_STR = new Date().toISOString().slice(0, 10);
 const DAILY_CONTRACT = buildDailyContract(TODAY_STR);

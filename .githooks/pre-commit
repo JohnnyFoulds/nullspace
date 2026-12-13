@@ -1,0 +1,7 @@
+#!/bin/sh
+# Keeps the offline cache in lock-step with the game: refuse commits with a stale web/sw.js.
+node tools/build_sw.mjs >/dev/null
+if ! git diff --quiet -- web/sw.js || ! git ls-files --error-unmatch web/sw.js >/dev/null 2>&1; then
+  echo "web/sw.js was regenerated for this change — review and 'git add web/sw.js', then commit again." >&2
+  exit 1
+fi
