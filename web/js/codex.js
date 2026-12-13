@@ -472,6 +472,42 @@ export const CODEX_ARTICLES = {
 
 export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'ecc', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean', 'multiround'];
 
+export const CONCEPT_OPS = {
+  bits: 'OP-01 Ghost Broadcast',
+  xor: 'OP-01 · OP-02',
+  stream: 'OP-02 Hex Drift',
+  mod: 'OP-03 Clockwork Carry',
+  carries: 'OP-03 · OP-04',
+  modes: 'OP-14 ECB · OP-15 CBC',
+  rotate: 'OP-04 Glass Round',
+  speck: 'OP-04 · OP-05 · OP-06',
+  linear: 'OP-08 Linear Echo',
+  integral: 'OP-18 Integral Zero',
+  bayes: 'OP-06 Bayes Mirror',
+  timing: 'OP-21 Timing Leak',
+  cpa: 'OP-09 Power Pulse',
+  bsgs: 'OP-11 Orbit Collision',
+  pohlig: 'OP-19 Smooth Orbit',
+  rsa: 'OP-16 Close Primes',
+  hastad: 'OP-20 Hastad Broadcast',
+  ecdsa: 'OP-17 Nonce Reuse',
+  ecc: 'OP-24 Invalid Curve',
+  bellcore: 'OP-12 Fault Line',
+  lattice: 'OP-10 Sheared Lattice',
+  lwe: 'OP-22 Noisy LWE',
+  hnp: 'OP-23 Biased Nonce HNP',
+  sattrail: 'OP-25 SAT Trail Forge',
+  walsh: 'OP-07 Black Vault',
+  audit: 'OP-13 Paper Audit',
+  lean: 'OP-26 Lean 4 Audit',
+  multiround: 'OP-07 · Research Frontier'
+};
+
+function firstParagraphHtml(html) {
+  const m = String(html || '').match(/<p>([\s\S]*?)<\/p>/i);
+  return m ? m[1].trim() : '';
+}
+
 // ============================================================================
 // INTERACTIVE CODEX CONTROLLER
 // ============================================================================
@@ -479,6 +515,7 @@ export class CodexController {
   constructor(audio) {
     this.audio = audio;
     this.activeId = 'bits';
+    this.hoveredId = null;
     this.depth = 'intuition'; // 'intuition' | 'rigour'
     this.viewMode = 'article'; // 'article' | 'graph'
     this.solvedMap = {};
@@ -659,6 +696,16 @@ export class CodexController {
         this.audio?.playClick(500, 0.06);
         this.render();
       });
+      btn.addEventListener('mouseenter', () => {
+        if (this.viewMode === 'graph' && this._previewGraphNode) {
+          this._previewGraphNode(btn.dataset.cxId, true);
+        }
+      });
+      btn.addEventListener('mouseleave', () => {
+        if (this.viewMode === 'graph' && this._clearGraphHover) {
+          this._clearGraphHover();
+        }
+      });
     });
 
     const pane = this.overlay.querySelector('#codexArticle');
@@ -666,6 +713,8 @@ export class CodexController {
       this.renderConstellationGraph(pane);
       return;
     }
+    this._previewGraphNode = null;
+    this._clearGraphHover = null;
     const relatedHtml = art.links
       .map(id => {
         const target = CODEX_ARTICLES[id];
@@ -1289,7 +1338,7 @@ export class CodexController {
     const linesSvg = edges.map(([a, b]) => {
       const [x1, y1] = pos[a], [x2, y2] = pos[b];
       const lit = this.isConceptMastered(a) && this.isConceptMastered(b);
-      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${lit ? '#10B981' : 'rgba(0,240,255,0.28)'}" stroke-width="${lit ? 2.2 : 1.3}" />`;
+      return `<line class="cx-graph-edge ${lit ? 'is-lit' : ''}" data-edge-a="${a}" data-edge-b="${b}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${lit ? '#10B981' : 'rgba(0,240,255,0.28)'}" stroke-width="${lit ? 2.2 : 1.3}" />`;
     }).join('');
 
     const nodesSvg = CODEX_ORDER.map(id => {
@@ -1299,35 +1348,211 @@ export class CodexController {
       const col = mastered ? '#10B981' : art.tier === 'FRONTIER' ? '#FFB020' : '#00F0FF';
       const label = shortLabels[id] || art.title;
       return `
-        <g class="cx-graph-node" data-gnode="${id}" style="cursor:pointer;">
-          <circle cx="${x}" cy="${y}" r="18" fill="rgba(7,15,28,0.92)" stroke="${col}" stroke-width="2.2"/>
-          <circle cx="${x}" cy="${y}" r="5" fill="${col}"/>
+        <g class="cx-graph-node" data-gnode="${id}" tabindex="0" role="button" aria-label="${art.title}: ${art.summary}" style="cursor:pointer;">
+          <circle class="cx-node-halo" cx="${x}" cy="${y}" r="25" fill="none" stroke="${col}" stroke-width="1.6" stroke-dasharray="4 3" opacity="0" />
+          <circle class="cx-node-ring" cx="${x}" cy="${y}" r="18" fill="rgba(7,15,28,0.92)" stroke="${col}" stroke-width="2.2"/>
+          <circle class="cx-node-core" cx="${x}" cy="${y}" r="5" fill="${col}"/>
           <text x="${x}" y="${y + 32}" text-anchor="middle" fill="${col}" font-size="11" font-family="monospace" font-weight="700">${label}</text>
         </g>
       `;
     }).join('');
 
+    const prereqMap = Object.fromEntries(CODEX_ORDER.map(id => [id, []]));
+    const nextMap = Object.fromEntries(CODEX_ORDER.map(id => [id, []]));
+    edges.forEach(([a, b]) => {
+      if (prereqMap[b]) prereqMap[b].push(a);
+      if (nextMap[a]) nextMap[a].push(b);
+    });
+
+    const initialFocusId = (this.hoveredId && CODEX_ARTICLES[this.hoveredId]) ? this.hoveredId : this.activeId;
+
     pane.innerHTML = `
       <div class="cx-art-meta">
         <span class="source-chip" style="margin:0">NULLSPACE KNOWLEDGE CONSTELLATION</span>
-        <span class="mono-dim">CLICK ANY STAR NODE TO OPEN ITS PLAYGROUND</span>
+        <span class="mono-dim">HOVER ANY STAR TO LEARN QUICKLY · CLICK TO OPEN PLAYGROUND</span>
       </div>
       <h2 class="cx-art-title">From Light Switches to 14-Round Walsh Cryptanalysis</h2>
-      <p class="cx-art-summary">Mastered concepts ignite emerald as you breach campaign contracts. Amber nodes mark frontier research.</p>
-      <div class="cx-sandbox-card" style="padding:10px;overflow-x:auto;">
-        <svg viewBox="0 0 705 408" width="100%" style="min-width:540px;display:block;">
+      <p class="cx-art-summary">Hover a node to inspect its core math, prerequisites, and campaign ops (${this.depth === 'intuition' ? 'INTUITION' : 'RIGOUR'} mode). Mastered stars glow emerald; amber marks frontier research.</p>
+      <div class="cx-sandbox-card cx-constellation-stage" id="cxConstellationStage">
+        <svg id="cxConstellationSvg" viewBox="0 0 705 408" width="100%" class="cx-constellation-svg">
           ${linesSvg}
           ${nodesSvg}
         </svg>
+        <div id="cxHoverCard" class="cx-hover-card hidden" role="tooltip" aria-live="polite"></div>
       </div>
+      <div id="cxConstellationBar" class="cx-constellation-bar"></div>
     `;
 
-    pane.querySelectorAll('[data-gnode]').forEach(g => {
-      g.addEventListener('click', () => {
-        this.activeId = g.dataset.gnode;
-        this.viewMode = 'article';
-        this.audio?.playClick(580, 0.08);
-        this.render();
+    const stage = pane.querySelector('#cxConstellationStage');
+    const hoverCard = pane.querySelector('#cxHoverCard');
+    const bar = pane.querySelector('#cxConstellationBar');
+    const nodeEls = new Map();
+    pane.querySelectorAll('[data-gnode]').forEach(g => nodeEls.set(g.dataset.gnode, g));
+    const edgeEls = [...pane.querySelectorAll('.cx-graph-edge')];
+
+    const openArticle = id => {
+      if (!CODEX_ARTICLES[id]) return;
+      this.activeId = id;
+      this.hoveredId = id;
+      this.viewMode = 'article';
+      this.audio?.playClick(580, 0.08);
+      this.render();
+    };
+
+    const renderBar = id => {
+      const art = CODEX_ARTICLES[id] || CODEX_ARTICLES[this.activeId];
+      const mastered = this.isConceptMastered(art.id);
+      const tierCls = mastered ? 'tier-op' : art.tier === 'FRONTIER' ? 'tier-frontier' : art.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
+      const opLabel = CONCEPT_OPS[art.id] || 'Codex Concept';
+      const prereqs = prereqMap[art.id] || [];
+      const unlocks = nextMap[art.id] || [];
+      const excerpt = firstParagraphHtml(this.depth === 'intuition' ? art.intuition : art.rigour);
+
+      const makeChips = (ids, dirCls) => ids.length
+        ? ids.map(cid => `<button class="cx-mini-chip ${dirCls}" data-bar-jump="${cid}">${shortLabels[cid] || CODEX_ARTICLES[cid].title}</button>`).join('')
+        : `<span class="mono-dim">Root concept</span>`;
+
+      bar.innerHTML = `
+        <div class="cx-bar-top">
+          <div class="cx-bar-badges">
+            <span class="cx-tier ${tierCls}">${mastered ? 'MASTERED ✓' : art.tier}</span>
+            <span class="cx-op-pill">${opLabel}</span>
+            <span class="cx-bar-src">${art.source}</span>
+          </div>
+          <button class="cx-bar-open" data-bar-open="${art.id}">OPEN FULL ARTICLE &amp; PLAYGROUND →</button>
+        </div>
+        <div class="cx-bar-title-row">
+          <strong>${art.title}</strong>
+          <span class="cx-bar-summary">${art.summary}</span>
+        </div>
+        <div class="cx-bar-excerpt">${excerpt}</div>
+        <div class="cx-bar-links">
+          <div class="cx-bar-link-group">
+            <span class="cx-bar-lbl">← BUILDS ON:</span>
+            ${makeChips(prereqs, 'is-pre')}
+          </div>
+          <div class="cx-bar-link-group">
+            <span class="cx-bar-lbl">LEADS TO →:</span>
+            ${unlocks.length ? makeChips(unlocks, 'is-next') : '<span class="mono-dim">Research frontier</span>'}
+          </div>
+        </div>
+      `;
+
+      bar.querySelector('[data-bar-open]')?.addEventListener('click', () => openArticle(art.id));
+      bar.querySelectorAll('[data-bar-jump]').forEach(btn => {
+        const targetId = btn.dataset.barJump;
+        btn.addEventListener('mouseenter', () => previewNode(targetId, true));
+        btn.addEventListener('mouseleave', () => clearHover());
+        btn.addEventListener('click', () => openArticle(targetId));
+      });
+    };
+
+    const renderHoverCard = (id, nodeEl) => {
+      const art = CODEX_ARTICLES[id];
+      if (!art || !nodeEl) return;
+      const mastered = this.isConceptMastered(id);
+      const tierCls = mastered ? 'tier-op' : art.tier === 'FRONTIER' ? 'tier-frontier' : art.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
+      const opLabel = CONCEPT_OPS[id] || 'Codex Concept';
+      const prereqs = (prereqMap[id] || []).map(c => shortLabels[c] || c);
+      const unlocks = (nextMap[id] || []).map(c => shortLabels[c] || c);
+      const excerpt = firstParagraphHtml(this.depth === 'intuition' ? art.intuition : art.rigour);
+
+      hoverCard.innerHTML = `
+        <div class="cx-hc-head">
+          <span class="cx-tier ${tierCls}">${mastered ? 'MASTERED ✓' : art.tier}</span>
+          <span class="cx-op-pill">${opLabel}</span>
+        </div>
+        <div class="cx-hc-title">${art.title}</div>
+        <div class="cx-hc-summary">${art.summary}</div>
+        <div class="cx-hc-body">${excerpt}</div>
+        <div class="cx-hc-paths">
+          ${prereqs.length ? `<div><span class="cx-hc-pre">← BUILDS ON:</span> ${prereqs.join(' · ')}</div>` : ''}
+          ${unlocks.length ? `<div><span class="cx-hc-next">LEADS TO →:</span> ${unlocks.join(' · ')}</div>` : ''}
+        </div>
+        <div class="cx-hc-foot">CLICK NODE FOR FULL ARTICLE &amp; LIVE PLAYGROUND ↗</div>
+      `;
+
+      hoverCard.classList.remove('hidden');
+
+      // Smart anchor right beside the star ring without ever clipping or covering the star
+      const stageRect = stage.getBoundingClientRect();
+      const ringEl = nodeEl.querySelector('.cx-node-ring') || nodeEl;
+      const ringRect = ringEl.getBoundingClientRect();
+      const cardW = hoverCard.offsetWidth || 280;
+      const cardH = hoverCard.offsetHeight || 190;
+      const starLeft = ringRect.left - stageRect.left;
+      const starRight = ringRect.right - stageRect.left;
+      const starCx = (starLeft + starRight) / 2;
+      const starCy = ringRect.top - stageRect.top + ringRect.height / 2;
+      const pad = 10;
+      const gap = 16;
+
+      const fitsRight = starRight + gap + cardW <= stageRect.width - pad;
+      const fitsLeft = starLeft - gap - cardW >= pad;
+      const placeRight = fitsRight || (!fitsLeft && starCx < stageRect.width * 0.5);
+      let left = placeRight ? starRight + gap : starLeft - gap - cardW;
+      left = Math.max(pad, Math.min(stageRect.width - cardW - pad, left));
+
+      let top = starCy - cardH * 0.45;
+      top = Math.max(pad, Math.min(stageRect.height - cardH - pad, top));
+
+      hoverCard.style.left = `${Math.round(left)}px`;
+      hoverCard.style.top = `${Math.round(top)}px`;
+    };
+
+    const previewNode = (id, showFloating = true) => {
+      if (!CODEX_ARTICLES[id]) return;
+      this.hoveredId = id;
+      const preSet = new Set(prereqMap[id] || []);
+      const nextSet = new Set(nextMap[id] || []);
+
+      nodeEls.forEach((el, nid) => {
+        el.classList.toggle('is-hovered', nid === id);
+        el.classList.toggle('is-prereq', preSet.has(nid));
+        el.classList.toggle('is-next', nextSet.has(nid));
+        el.classList.toggle('is-dim', nid !== id && !preSet.has(nid) && !nextSet.has(nid));
+      });
+
+      edgeEls.forEach(line => {
+        const a = line.dataset.edgeA;
+        const b = line.dataset.edgeB;
+        const isIn = b === id;
+        const isOut = a === id;
+        line.classList.toggle('is-in', isIn);
+        line.classList.toggle('is-out', isOut);
+        line.classList.toggle('is-dim', !isIn && !isOut);
+      });
+
+      renderBar(id);
+      if (showFloating) {
+        renderHoverCard(id, nodeEls.get(id));
+      } else {
+        hoverCard.classList.add('hidden');
+      }
+    };
+
+    const clearHover = () => {
+      nodeEls.forEach(el => el.classList.remove('is-hovered', 'is-prereq', 'is-next', 'is-dim'));
+      edgeEls.forEach(line => line.classList.remove('is-in', 'is-out', 'is-dim'));
+      hoverCard.classList.add('hidden');
+    };
+
+    this._previewGraphNode = previewNode;
+    this._clearGraphHover = clearHover;
+
+    renderBar(initialFocusId);
+
+    nodeEls.forEach((g, id) => {
+      g.addEventListener('mouseenter', () => previewNode(id, true));
+      g.addEventListener('mouseleave', () => clearHover());
+      g.addEventListener('focus', () => previewNode(id, true));
+      g.addEventListener('blur', () => clearHover());
+      g.addEventListener('click', () => openArticle(id));
+      g.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openArticle(id);
+        }
       });
     });
   }
