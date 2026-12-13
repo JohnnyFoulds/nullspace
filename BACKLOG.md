@@ -45,13 +45,13 @@ Single source of truth for implemented features, curriculum taxonomy progress, a
   - `OP-25` **SAT Trail Forge** *(T4 · Symmetric — Lipmaa–Moriai / Biryukov)* — Automated 3-round Speck32/64 differential trail search proving `Δ₀ = (0x0040, 0x0000)` is the unique weight-3 global optimum *(16-Column Clickable 3D Trail Search Matrix)*.
   - `OP-26` **Lean 4 Proof Audit** *(T4 · HW/Lab — Paper 2)* — Exhaustive formal identity verification of Pair-Fold Cancellation, MSB Twin-Key Symmetry (`0xB3 ↔ 0x33`), and exact FWHT XOR-Convolution *(3 Clickable Platonic Proof Monoliths + Golden Q.E.D. Halo)*.
 - [x] **True Observation → Deduction Puzzle Mechanics Across All 26 Ops + `↺ RESET ALL`** — Removed all 1-click auto-solve shortcuts and Patchbay spoilers; every operation requires genuine visual observation and player deduction (8-bit XOR alignment grid, twin-helix hex nibble dials, 4-nibble Speck32/64 lockpicker, 3D skyline spire selection, manual Bayes/Integral classification, BSGS `i·m + j`, Euclidean GCD prime factor, CRT congruence locking, Hastad cube-root gauge, manual timing-spike digit selection, LWE residual & 6D LLL row selection, and Lean 4 proof justification). Python 3 workbench defaults to `PY3 · CHALLENGE` (`# TODO` scaffold) with optional `SOLUTION` reveal. Added `↺ RESET ALL` in `◈ OPS MAP` to wipe all saved progress cleanly.
+- [x] **GitHub Remote & Live Vercel Production Deployment** — Published to `https://github.com/JohnnyFoulds/nullspace` and deployed live to `https://nullspace-game.vercel.app` (zero-build static `web/` deployment).
 - [x] **Automated Verification (`make test`)** — All 26 operations + Cipher Forge round-trip + 60s Drill generator + 4D Ontology integrity + Daily Bounty + starter Python 3 exploits verified mathematically.
 
 ---
 
-## Prioritized Next Queue — Production Launch & Future Waves
+## Prioritized Next Queue — Future Waves
 
-1. **[P-1] GitHub Remote & Vercel Live Deployment** — Push `JohnnyFoulds/nullspace` and deploy static `web/` to Vercel with zero-config `vercel.json`.
-2. **[P-2] Lazy-Loaded MicroPython WASM Worker (~280 KB)** — Optional on-demand full CPython-compatible runtime in a background Web Worker when requested for arbitrary custom scripts.
-3. **[P-3] Suno Adaptive Soundtrack Stems** — Optional `web/audio/tracks.json` + 4-bus crossfader with automatic SFX ducking.
-4. **[P-4] Wave 4 Open Research Bounties** — Coppersmith small-root RSA, Meet-in-the-Middle 2DES, Bleichenbacher PKCS#1 v1.5 oracle, and community-submitted ePrint audit challenges.
+1. **[P-1] Lazy-Loaded MicroPython WASM Worker (~280 KB)** — Optional on-demand full CPython-compatible runtime in a background Web Worker when requested for arbitrary custom scripts.
+2. **[P-2] Suno Adaptive Soundtrack Stems** — Optional `web/audio/tracks.json` + 4-bus crossfader with automatic SFX ducking.
+3. **[P-3] Wave 4 Open Research Bounties** — Coppersmith small-root RSA, Meet-in-the-Middle 2DES, Bleichenbacher PKCS#1 v1.5 oracle, and community-submitted ePrint audit challenges.

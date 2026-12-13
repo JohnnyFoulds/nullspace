@@ -1,5 +1,7 @@
 # NULLSPACE
 
+**Play live:** https://nullspace-game.vercel.app
+
 Cyberpunk real-math cryptography and cryptanalysis game built as a zero-build static browser app (vendored Three.js ESM, procedural 4-bus Web Audio synthesis, dual Patchbay / Python 3 workbench with Challenge Mode & 3-Tier Hints, 4D Curriculum Taxonomy & 3-Star Mastery, 28-article interactive Codex wiki with live playgrounds, Cipher Forge shareable `#forge=` URLs, 60s Mathemagics & Crypto Speed-Drill, and responsive Desktop RIG / Cinema `[F]` / Mobile POCKET layouts).
 
 ## Quick Start
