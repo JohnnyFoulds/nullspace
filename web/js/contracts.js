@@ -125,7 +125,7 @@ export const CONTRACTS = {
     sourceTag: 'BOOK 0 · ELEMENTS OF ARITHMETIC',
     briefing: 'A courier dropped a 10-byte burst beacon over Canal Harbor before vanishing. Every byte was masked with the same 8-bit switch pattern. Crack it to make contact.',
     intelDrop: 'DECRYPTED: "NODE:79500" — Coordinates point to an off-ledger Meridian relay. V. left a second packet buried in twin-stream noise.',
-    data: { plaintext: C1_PLAIN, secretKey: C1_KEY, cipher: C1_CIPHER, knownFirstChar: 'N' },
+    data: { plaintext: C1_PLAIN, secretKey: C1_KEY, cipher: C1_CIPHER, knownFirstChar: 'N', cribChar: 'N' },
     objective: 'Recover the 8-bit secret mask to decode the intercepted courier beacon.',
     paperTitle: 'PREPRINT 00-A // BITS & XOR CANCELLATION',
     paperFieldNotes: `
@@ -142,7 +142,7 @@ export const CONTRACTS = {
       <p><strong>Known-Plaintext Collapse:</strong> Given <code>c₀ = m₀ ⊕ k</code> and known crib <code>m₀</code>, key recovery drops from <code>O(2⁸)</code> brute force to <code>O(1)</code>:</p>
       <div class="eq-box">k = c₀ ⊕ m₀ = ${hex2(C1_CIPHER[0])} ⊕ ${hex2(C1_PLAIN.charCodeAt(0))} = 0x5A</div>
     `,
-    marginNote: '"Mathemagics A1: read 0x5A as two 4-bit nibbles — 5 (0101) and A=10 (1010). And remember: cipher[0] ^ \'N\' hands you the key in 1 step." — V.',
+    marginNote: '"Mathemagics (the Book 0 companion), trick A1 — hex is just nibbles: read 0x5A as two 4-bit nibbles — 5 (0101) and A=10 (1010). And remember: cipher[0] ^ \'N\' hands you the key in 1 step." — V.',
     starterPython: `# Real Python 3 — Crack OP-01 (Ghost Broadcast)
 # Available: cipher (list of 10 ints), oracle.submit(key)
 
@@ -215,12 +215,13 @@ oracle.submit(k0, k1)
     rewardModule: 'CARRY-RIPPLE TRACER',
     sourceTag: 'BOOK 0 → BOOK I · ARX ADDITION',
     briefing: 'Vault 09 mixes XOR with 8-bit modular clock addition. Carries scramble almost every single-bit probe—except one blind spot at the edge of the clock.',
-    intelDrop: 'CALIBRATION BREACHED: The silent top bit (MSB) slips through modular addition with zero carries. Helios silicon uses this exact 16-bit ARX adder inside Speck32/64.',
+    intelDrop: 'CALIBRATION BREACHED: A top-bit (MSB) difference slips through modular addition untouched—its carry falls off the clock. Helios hides this exact adder inside Speck32/64, but first Kestrel flagged a Sector 4 badge terminal that leaks pictures straight through its ciphertext.',
     data: { sampleA: 0x57, sampleB: 0x3d, secretDelta: 0x80 },
-    objective: 'Find the single-bit difference (dx) that passes through 8-bit clock addition with 100% certainty (zero carries).',
+    objective: 'Find the single-bit difference Δx whose DIFFERENCE passes through 8-bit clock addition with probability 1 (a carry out of the top bit may happen, but it is discarded mod 256).',
     paperTitle: 'PREPRINT 01-B // CLOCK ADDITION & CARRIES',
     paperFieldNotes: `
       <h3>Why Modern Ciphers Mix XOR With Clock Addition</h3>
+      <p><strong>First, what is a "difference"?</strong> Take two inputs <code>x</code> and <code>x′</code> and XOR them: <code>Δ = x ⊕ x′</code>. Every 1-bit in <code>Δ</code> marks a position where the two inputs disagree. Example: <code>0b0110 ⊕ 0b0100 = 0b0010</code>, so the pair differs only in bit 1. Later ops (OP-05, OP-06, OP-13, OP-25) all track how such a Δ travels through a cipher.</p>
       <p>With <button class="codex-link" data-codex="xor">XOR</button> alone, flipping one bit never affects any neighboring bit. So ciphers like <button class="codex-link" data-codex="speck">Speck</button> add numbers on an <button class="codex-link" data-codex="mod">8-bit odometer (mod 256)</button>.</p>
       <p>Just like <code>7 + 5 = 12</code> carries a <code>1</code> left, adding binary bits triggers <button class="codex-link" data-codex="carries">molten carry sparks</button> that ripple across higher bits.</p>
       <p class="highlight"><strong>Look at the Edge of the Clock:</strong> Click any <strong>3D hexagonal prism</strong> (<code>b0</code>–<code>b7</code>). One special bit's carry has nowhere left to go—it falls cleanly off the 8-bit odometer!</p>
@@ -232,7 +233,7 @@ oracle.submit(k0, k1)
       <p>Because bit <code>w − 1</code> has no higher bit inside <code>ℤ_{2ʷ}</code>, its <button class="codex-link" data-codex="carries">carry</button> is discarded modulo <code>2ʷ</code>, yielding exact Lipmaa–Moriai probability:</p>
       <div class="eq-box">xdp⁺(0x80, 0 → 0x80) = 65,536 / 65,536 = 1.000</div>
     `,
-    marginNote: '"Mathemagics A5: mod 2^8 just keeps the last two hex digits—anything past bit 7 vanishes into thin air. That\'s the crack into ARX cryptography." — V.',
+    marginNote: '"Mathemagics (the Book 0 companion), trick A5 — mod 2^8 just keeps the last two hex digits—anything past bit 7 vanishes into thin air. That\'s the crack into ARX cryptography." — V.',
     starterPython: `# Real Python 3 — Find the 100% zero-carry single-bit mask (mod 256)
 # Available: oracle.test_add_diff(dx) -> exact probability (0.0 to 1.0)
 #            oracle.submit(dx)
@@ -266,7 +267,7 @@ oracle.submit(best_dx)
     rewardModule: 'ARX ROUND PEELER',
     sourceTag: 'BOOK I CH.15 · SPECK32/64 ARX CORE',
     briefing: 'We captured a Helios hardware auth fob running real Speck32/64 in 1-round diagnostic mode. Everything before XOR k₀ is keyless glass—peel off the 16-bit subkey.',
-    intelDrop: 'SUBKEY k₀ = 0x1918 EXTRACTED: Diagnostic firmware unlocked! Production doors run 2 to 14 rounds—where the middle state is sealed shut.',
+    intelDrop: 'SUBKEY k₀ = 0x1918 EXTRACTED: Diagnostic firmware unlocked! Production doors run 2 to 14 rounds, but the fob also talks to a legacy CBC login gateway that says far too much about its padding. Hit that first.',
     data: { x0: C4_X0, y0: C4_Y0, x1: C4_X1, y1: C4_Y1, secretKey: C4_KEY },
     objective: `Recover the real 16-bit Speck32/64 round key k₀ from (${hex4(C4_X0)}, ${hex4(C4_Y0)}) → (${hex4(C4_X1)}, ${hex4(C4_Y1)}).`,
     paperTitle: 'PREPRINT 03-C // HALF-TRANSPARENT SPECK32/64',
@@ -288,7 +289,7 @@ oracle.submit(best_dx)
       <p>Since <code>A(x₀, y₀) = (ROR₇(x₀) + y₀) mod 2¹⁶</code> is keyless, one known pair determines <code>k₀</code> in <code>O(1)</code>:</p>
       <div class="eq-box">k₀ = ((ROR₇(x₀) + y₀) mod 2¹⁶) ⊕ x₁</div>
     `,
-    marginNote: '"Hit PULSE Δ=0x8000 too: rotating 0x0040 right by 7 lands squarely on OP-03\'s silent top bit 0x8000, sailing straight through Round 1 without ever touching k₀." — V.',
+    marginNote: '"Hit PULSE Δ=0x8000 too: rotating 0x0040 right by 7 lands squarely on OP-03\'s silent top bit 0x8000, so the difference sails straight through Round 1—and k₀ cancels out of the difference entirely." — V.',
     starterPython: `# Real Python 3 — 1-Round Speck32/64 Key Recovery
 # Available: x0, y0, x1, y1, ror16(v, r), rol16(v, r), speck32_round(x, y, k)
 #            oracle.submit(k0)
@@ -317,8 +318,8 @@ oracle.submit(k0)
     broker: 'V. (UNKNOWN SIGNAL)',
     rewardModule: 'DIFFERENTIAL SKYLINE RADAR',
     sourceTag: 'PAPER 1 · REAL 2-ROUND SPECK32/64 ATTACK',
-    briefing: 'Gate 02 runs 2 rounds of Speck32/64. Cold-boot telemetry recovered the low byte of k₁ (0x__18), leaving 32 candidate towers. Fire chosen pairs (Δx₀ = 0x0040) to isolate the lone 100% spire.',
-    intelDrop: 'SUBKEY k₁ = 0x2B18 ISOLATED: You bypassed the sealed middle round using real differential cryptanalysis. Ahead lies a 4-round darknet bus mixed with decoy static.',
+    briefing: 'Gate 02 runs 2 rounds of Speck32/64. Cold-boot telemetry recovered the low 9 bits of k₁ (0x118) and showed its top 2 bits are zero—leaving 5 unknown bits = 32 candidate towers. Fire chosen pairs (Δx₀ = 0x0040) to isolate the lone 100% spire.',
+    intelDrop: 'SUBKEY k₁ = 0x2B18 ISOLATED: You bypassed the sealed middle round using real differential cryptanalysis. Next: a Mirror Tower S-box relay where you can only listen—no chosen pairs allowed.',
     data: { k0: C5_K0, lowMask: C5_LOW_MASK, secretSlice: C5_SECRET_SLICE, secretK1: C5_K1, pairs: C5_PAIRS },
     objective: 'Fire chosen pairs (Δx₀ = 0x0040) at the 2-round Speck32/64 vault, unwind Round 2 across 32 towers, and lock the lone 100% spike.',
     paperTitle: 'PREPRINT 04-D // 2-ROUND DIFFERENTIAL KEY RECOVERY',
@@ -375,7 +376,7 @@ oracle.submit(best_k1)
     rewardModule: 'BAYES LLR FILTER',
     sourceTag: 'BOOK I CH.12 · PAPER 1 (ToSC) · 4-ROUND SPECK',
     briefing: 'Six live telemetry buses are pulsing on Sub-Zero Mesh: three carry real 4-round Speck32/64 traffic (Δ₀ = 0x0040), three are pure random decoy static. Peel the half-transparent last round and separate REAL from DECOY!',
-    intelDrop: '3 REAL CHANNELS LOCKED (CH-01, CH-03, CH-06): You proved a 4-round Speck32/64 cipher is statistically distinguishable from random noise without knowing a single key bit. The decrypted routing header points straight to BLACK VAULT // SEED 79500.',
+    intelDrop: '3 REAL CHANNELS LOCKED (CH-01, CH-03, CH-06): You proved a 4-round Speck32/64 cipher is statistically distinguishable from random noise without knowing a single key bit. The decrypted routing header points to a Diffie–Hellman relay ring whose prime p = 211 has a dangerously smooth p − 1. The Black Vault can wait.',
     data: { channels: C6_CHANNELS },
     objective: 'Inspect all 6 channels using the half-transparent last round (Δy₃ = ROR2(y₄^x₄) ^ ROR2(y₄\'^x₄\')) and classify REAL 4-round Speck vs. DECOY noise.',
     paperTitle: 'PREPRINT 05-E // BAYES LOG-LIKELIHOOD DISTINGUISHER',
@@ -393,7 +394,7 @@ oracle.submit(best_k1)
       <h3>Theorem 12.4 — Neyman–Pearson Log-Likelihood Distinguisher</h3>
       <p>For each pair <code>(C, C')</code>, compute the key-independent half-transparent feature <code>V₀ = ROR₂(y₄ ⊕ x₄)</code> and <code>ΔV₀ = V₀ ⊕ V₀'</code> (Paper 1, Prop. 1). Under conditional bit-probabilities <code>p_b = Pr(ΔV₀[b]=1 | real)</code>:</p>
       <div class="eq-box">LLR = ∑ᵢ ∑_b log₂( Pr(bit_b | real) / 0.5 )</div>
-      <p>By the Neyman–Pearson lemma, thresholding <code>LLR &gt; 0</code> maximizes detection power at fixed false-positive rate—the exact foundation of Paper 1's Bayes-optimal bounds.</p>
+      <p>Summing per-bit log-ratios treats the 16 bits as independent given the hypothesis—the <em>naive-Bayes</em> approximation of the true joint likelihood. By the Neyman–Pearson lemma, comparing the (exact) LLR to a threshold <code>τ</code> is the most powerful test for whatever false-positive rate <code>τ</code> is tuned to; the choice <code>τ = 0</code> used here is the equal-prior maximum-a-posteriori (MAP) rule—the foundation of Paper 1's Bayes-optimal bounds.</p>
     `,
     marginNote: '"Click each channel CH-01..CH-06 and watch the 3D sphere polarize! Real 4-round Speck warps the sphere into blazing gold poles; decoys stay dead flat at the equator." — V.',
     starterPython: `# Real Python 3 — 4-Round Speck32/64 Bayes LLR Distinguisher (Paper 1!)
@@ -432,7 +433,7 @@ for ch in range(oracle.channel_count):
     rewardModule: 'FWHT SPECTRAL CO-PROCESSOR',
     sourceTag: 'PAPER 2 · LEAN 4 WALSHREC · SEED 79500',
     briefing: 'The Apex Black Vault. 1,400 noisy ciphertext-slice observations hide a 256-key space. Naive scoring takes 65,536 steps—but transforming into the Walsh–Hadamard spectral domain cracks all 256 keys simultaneously in O(N log N)!',
-    intelDrop: 'VAULT KEY 0xB3 RECOVERED (MASTER WORD 0x5CB3 · SEED 79500): Welcome to NULLSPACE, Architect. Every technique you just executed—from light switches to Walsh-domain XOR convolution—is real modern cryptanalysis.',
+    intelDrop: 'VAULT KEY 0xB3 RECOVERED (MASTER WORD 0x5CB3 · SEED 79500): The Black Vault is open, Architect. But before Paper 2 goes public, a rival lab just posted a preprint claiming a 100%-certain 2-round Speck trail. Audit it.',
     data: { secretKey: C7_WALSH.secretKey, H: C7_WALSH.H, T: C7_WALSH.T },
     objective: 'Transform the noisy 16×16 histogram H and template T into the Walsh–Hadamard spectral domain, multiply pointwise, and invert FWHT to erupt the hidden Seed-79500 key!',
     paperTitle: 'PREPRINT 06-Ω // WALSH–HADAMARD XOR CONVOLUTION',
@@ -440,13 +441,13 @@ for ch in range(oracle.channel_count):
       <h3>The Endgame Speedup: Scoring Every Key at Once</h3>
       <p>We captured <code>1,400</code> noisy slice counts <code>H[0..255]</code> and a Bayesian score template <code>T[0..255]</code>. To score key <code>k</code>, you compute <code>S[k] = sum(H[c] * T[c ^ k])</code>.</p>
       <p>Checking all 256 keys by hand takes <code>256 × 256 = 65,536</code> ops (and for 16-bit Speck keys, <code>4.29 BILLION</code> ops!).</p>
-      <p class="highlight"><strong><button class="codex-link" data-codex="walsh">The Walsh–Hadamard Magic Trick (FWHT)</button>:</strong> Step through the 3D 16×16 Spectral Terrain below: <strong>1. FWHT(H) &amp; FWHT(T)</strong> → <strong>2. Pointwise Multiply</strong> → <strong>3. Inverse FWHT</strong>. Out erupts the exact same scores—over 10× faster here and <strong>4,096× faster</strong> on real 16-bit Speck32/64 GPUs!</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="walsh">The Walsh–Hadamard Magic Trick (FWHT)</button>:</strong> Step through the 3D 16×16 Spectral Terrain below: <strong>1. FWHT(H) &amp; FWHT(T)</strong> → <strong>2. Pointwise Multiply</strong> → <strong>3. Inverse FWHT</strong>. Out erupts the exact same scores—about 10× fewer operations here (3 transforms × 256 × 8 + 256 multiplies ≈ 6,400 vs 65,536) and roughly <strong>1,300× fewer</strong> for a 16-bit key space (≈ 3.2 million vs 4.29 billion). The gain is a factor of about N / log N: huge, but polynomial—not exponential.</p>
     `,
     paperRigour: `
       <h3>Theorem (WalshRec · Formalised in Lean 4) — XOR-Convolution Identity</h3>
       <p>Let <code>f̂(u) = ∑ (−1)^⟨u,x⟩ f(x)</code> denote the unnormalised <button class="codex-link" data-codex="walsh">Walsh–Hadamard transform</button>. Then exact Bayesian key recommendation satisfies:</p>
       <div class="eq-box">(H ⊛_⊕ T)[k] = ∑_c H[c]·T[c ⊕ k] = (1 / 2ⁿ) · FWHT( FWHT(H) ⊙ FWHT(T) )[k]</div>
-      <p>Complexity collapses from <code>O(4ⁿ)</code> to <code>O(n · 2ⁿ)</code> with bit-exact equivalence—the exact algebraic kernel behind single-key 14-round Speck32/64 key recovery (Seed 79500).</p>
+      <p>Complexity drops from <code>O(4ⁿ)</code> to <code>O(n · 2ⁿ)</code> (with <code>N = 2ⁿ</code>: from N² to N log N, a factor ≈ N / log N) with bit-exact equivalence—the algebraic kernel behind single-key 14-round Speck32/64 key recovery (Seed 79500).</p>
     `,
     marginNote: '"Look closely at the 16×16 3D terrain after Inverse FWHT: you\'ll see TWO twin peaks separated by 0x80 (0xB3 and 0x33 — the real MSB twin-key ridge!), with 0xB3 towering highest." — V.',
     starterPython: `# Real Python 3 — Walsh-Hadamard XOR-Convolution Key Recovery (Seed 79500!)
@@ -488,21 +489,21 @@ oracle.submit(best_k)
     rewardModule: 'LAT PARITY RESONATOR',
     sourceTag: 'PILLAR I · MATSUI LINEAR CRYPTANALYSIS',
     briefing: 'Differential attacks need chosen plaintexts. When you can only passively eavesdrop on known plaintexts, turn to Matsui\'s twin weapon: Linear Cryptanalysis. Find the S-box\'s highest-bias parity mask (α, β) and extract the secret key parity!',
-    intelDrop: 'MASK (α=0x3, β=0x7) BIAS +6/16 LOCKED: You mastered the dual twin of differential cryptanalysis. Together, DDT and LAT form the two eyes of symmetric-key cryptanalysis.',
+    intelDrop: 'MASK (α=0x3, β=0x7) BIAS +6/16 LOCKED: You mastered the dual twin of differential cryptanalysis—DDT and LAT are the two eyes of symmetric-key cryptanalysis. Next target leaves symmetric ciphers behind: a legacy Diffie–Hellman relay at the Legacy Exchange.',
     data: { sbox: LINEAR_SBOX, lat: C8_LAT, samples: C8_SAMPLES, bestA: 0x3, bestB: 0x7, kIn: C8_KIN, kOut: C8_KOUT },
     objective: 'Scan the 16×16 Linear Approximation Table (LAT) to find a maximum-bias mask (|LAT[α][β]| = 6) and apply Matsui\'s Algorithm 1.',
     paperTitle: 'PREPRINT 07-L // MATSUI LINEAR APPROXIMATION',
     paperFieldNotes: `
       <h3>Breaking Ciphers Without Ever Sending a Chosen Plaintext</h3>
       <p>In <button class="codex-link" data-codex="linear">Linear Cryptanalysis</button>, you pick an input bit-mask <code>α</code> and an output bit-mask <code>β</code>, then check whether the XOR parity of the masked input bits equals the parity of the masked output bits.</p>
-      <p>For a perfectly random S-box, they agree <code>8 / 16</code> times (<code>bias = 0</code>). Any strong deviation from <code>8</code> is a giant linear leak!</p>
-      <p class="highlight"><strong>Matsui's Algorithm 1:</strong> Find the tallest glowing spike on the <strong>3D 16×16 LAT Resonance Matrix</strong> (<code>|LAT[α][β]| = 6</code>, agreeing <code>87.5%</code> of the time!). Using 128 passive known pairs immediately leaks the secret key parity bit.</p>
+      <p>For an ideal random function, a mask pair agrees <code>8 / 16</code> times <em>on average</em> (<code>bias = 0</code>). No real 4-bit S-box can be flat everywhere: Parseval's identity forces the squared biases in every non-zero row to add up to the same total, so some entries <em>must</em> stick out. Any strong deviation from <code>8</code> is a linear leak!</p>
+      <p class="highlight"><strong>Matsui's Algorithm 1:</strong> Find a tall spike on the <strong>3D 16×16 LAT Resonance Matrix</strong>. This S-box has four: <code>(α, β) = (0x3, 0x7)</code> and <code>(0xB, 0xF)</code> at <code>+6</code> (agreeing <code>14/16 = 87.5%</code>), and <code>(0x7, 0x3)</code> and <code>(0xC, 0xC)</code> at <code>−6</code> (agreeing only <code>2/16</code>—so the relation holds with the parity <em>flipped</em>; just invert your guess). Using 128 passive known pairs immediately leaks the secret key parity bit.</p>
     `,
     paperRigour: `
       <h3>Theorem (Matsui 1993) — Linear Approximation Table &amp; Key Parity</h3>
       <p>Define <code>LAT[α][β] = #{x ∈ 𝔽₂⁴ : ⟨α, x⟩ = ⟨β, S(x)⟩} − 8</code>. For <code>y = S(x ⊕ k_in) ⊕ k_out</code>, the observable parity relation satisfies:</p>
       <div class="eq-box">⟨α, x⟩ ⊕ ⟨β, y⟩ = ⟨α, k_in⟩ ⊕ ⟨β, k_out⟩ &nbsp;with Pr = 1/2 + ε</div>
-      <p>Here <code>(α, β) = (0x3, 0x7)</code> achieves <code>ε = +6/16 = +0.375</code> (<code>87.5%</code> agreement), requiring only <code>O(1 / ε²)</code> known plaintexts to recover the linear key-bit parity with overwhelming confidence.</p>
+      <p>Here <code>(α, β) = (0x3, 0x7)</code> achieves <code>ε = +6/16 = +0.375</code> (<code>87.5%</code> agreement); a negative entry such as <code>LAT[0x7][0x3] = −6</code> means <code>Pr = 1/2 − 0.375</code>, so the majority parity must be flipped. Either way only <code>O(1 / ε²)</code> known plaintexts recover the linear key-bit parity with overwhelming confidence.</p>
     `,
     marginNote: '"Differential cryptanalysis needs active chosen pairs; Linear cryptanalysis works on pure passive eavesdropping. Every FSE/ToSC researcher keeps both weapons sharp." — V.',
     starterPython: `# Real Python 3 — Matsui Linear Cryptanalysis (OP-08!)
@@ -551,22 +552,22 @@ oracle.submit(best_a, best_b, key_parity)
     broker: 'ACADEMIC CORPUS // CHES CPA',
     rewardModule: 'PEARSON SONAR PROBE',
     sourceTag: 'PILLAR IV · CORRELATION POWER ANALYSIS',
-    briefing: 'Even a mathematically unbreakable cipher leaks through real physics! Switching a transistor from 0 to 1 draws tiny bursts of current proportional to Hamming Weight. Correlate 48 intercepted smartcard power traces to extract the hardware key byte!',
-    intelDrop: 'SMARTCARD KEY 0x2B EXTRACTED (r = +0.989): Mathematics alone cannot protect leaky silicon. One oscilloscope probe defeated an entire hardware enclave.',
+    briefing: 'Even a mathematically unbreakable cipher leaks through real physics! A chip draws slightly more current when the values it handles carry more 1-bits (Hamming weight) or flip more bits (Hamming distance). Correlate 48 intercepted smartcard power traces to extract the 6-bit hardware key (0..63)!',
+    intelDrop: 'SMARTCARD KEY 0x2B EXTRACTED (r = +0.989): Mathematics alone cannot protect leaky silicon. Next: the Citadel signing HSM—where a single voltage glitch is all it takes.',
     data: { sbox: CPA_SBOX, secretKey: C9_CPA.secretKey, plaintexts: C9_CPA.plaintexts, traces: C9_CPA.traces },
     objective: 'Compute the Pearson correlation between predicted Hamming Weight HW(SBox(pt ^ k)) and 48 measured power traces to isolate the true hardware key.',
     paperTitle: 'PREPRINT 08-S // CORRELATION POWER ANALYSIS (CPA)',
     paperFieldNotes: `
       <h3>Listening to Electricity: When Physics Breaks Math</h3>
-      <p>Inside a microchip, setting more bits to <code>1</code> draws slightly more electrical power—measured by <button class="codex-link" data-codex="cpa">Hamming Weight (HW)</button>, the count of <code>1</code>-bits in a byte.</p>
-      <p>For each candidate key <code>k ∈ 0..63</code>, predict how many bits turn on inside <code>SBox(pt ^ k)</code> across 48 encryptions, and compare your prediction against the real oscilloscope trace using <strong>Pearson correlation (r)</strong>.</p>
-      <p class="highlight"><strong>The Sonar Lock:</strong> Wrong keys produce uncorrelated static (<code>|r| &lt; 0.65</code>). The ONE true hardware key lights up the <strong>3D Power-Trace Waterfall</strong> with a massive spike (<code>r = +0.989</code>)!</p>
+      <p>Inside a microchip, handling values with more <code>1</code>-bits draws slightly more electrical power—measured by <button class="codex-link" data-codex="cpa">Hamming Weight (HW)</button>, the count of <code>1</code>-bits in a value. (Real CMOS mostly leaks the number of bits that <em>switch</em>—the Hamming <em>distance</em> between old and new register values; when the old value is a fixed constant such as 0, that is just the Hamming weight, which is the model used here.)</p>
+      <p>For each candidate 6-bit key <code>k ∈ 0..63</code>, predict how many bits turn on inside <code>SBox(pt ^ k)</code> across 48 encryptions, and compare your prediction against the real oscilloscope trace using <strong>Pearson correlation (r)</strong>.</p>
+      <p class="highlight"><strong>The Sonar Lock:</strong> Wrong keys are not pure static—their S-box outputs share bits with the true one, so they throw <em>ghost peaks</em> (here up to <code>|r| ≈ 0.64</code> for <code>0x13</code>). The ONE true hardware key still towers above them on the <strong>3D Power-Trace Waterfall</strong> (<code>r = +0.989</code>)!</p>
     `,
     paperRigour: `
       <h3>Method (Brier–Clavier–Olivier 2004, CHES) — Pearson CPA</h3>
       <p>Model instantaneous power consumption at S-box output as <code>Pᵢ = α · HW(S(ptᵢ ⊕ k)) + β + εᵢ</code>. For each key hypothesis <code>k*</code>, form predicted leakage vector <code>hᵢ(k*) = HW(S(ptᵢ ⊕ k*))</code> and compute:</p>
       <div class="eq-box">r(k*) = Cov(h(k*), P) / (σ_h · σ_P) ∈ [−1, +1]</div>
-      <p>The true subkey maximizes <code>|r(k*)|</code> independently per byte, reducing a 128-bit hardware key recovery from <code>2¹²⁸</code> to <code>16 × 256</code> trivial correlations.</p>
+      <p>The true subkey maximizes <code>|r(k*)|</code> independently per key chunk (here one 6-bit chunk; for AES, per byte), reducing a 128-bit hardware key recovery from <code>2¹²⁸</code> to <code>16 × 256</code> correlations. The number of traces needed grows roughly like <code>1/ρ²</code>, where <code>ρ</code> is the true key's correlation: halve the signal-to-noise and you need about 4× more traces.</p>
     `,
     marginNote: '"Look at that 3D sonar spike jumping to r = +0.989 out of noisy voltage traces. This is how real CHES hardware researchers crack embedded enclaves in seconds." — V.',
     starterPython: `# Real Python 3 — Correlation Power Analysis (CHES Side-Channel!)
@@ -604,13 +605,13 @@ oracle.submit(best_k)
     rewardModule: 'LLL BASIS REDUCER',
     sourceTag: 'PILLAR III · LLL / POST-QUANTUM CRYPTANALYSIS',
     briefing: 'Post-quantum cryptography and biased ECDSA attacks both boil down to one geometric superpower: finding the Shortest Vector hidden inside a horribly sheared lattice. Collapse the Fibonacci basis (89, 55), (144, 89) to 90° orthogonality!',
-    intelDrop: 'BASIS REDUCED TO 90.0° (‖b₁‖ = 1.0): You now command the #1 algebraic weapon of modern public-key and post-quantum cryptanalysis—ready for Coppersmith, HNP, and LWE research.',
+    intelDrop: 'BASIS REDUCED TO 90.0° (‖b₁‖ = 1.0): You now command the #1 algebraic weapon of modern public-key and post-quantum cryptanalysis. Next door in the Quantum Archive: Learning With Errors—the noisy lattice problem guarding post-quantum ML-KEM.',
     data: { initialB1: C10_B1, initialB2: C10_B2 },
     objective: 'Run Lagrange–Gauss / LLL basis reduction on the near-parallel basis b₁=(89, 55), b₂=(144, 89) until the shortest vector reaches ‖b₁‖ = 1 (90° orthogonal).',
     paperTitle: 'PREPRINT 09-Q // LAGRANGE–GAUSS & LLL REDUCTION',
     paperFieldNotes: `
       <h3>The #1 Weapon of Modern Public-Key &amp; Post-Quantum Breaking</h3>
-      <p>Look at the two glowing vectors <code>b₁ = (89, 55)</code> and <code>b₂ = (144, 89)</code> in the 3D crystal chamber: they are squashed almost flat on top of each other (angle <code>0.008°</code>!), hiding the true short secret vectors inside the exact same grid of dots.</p>
+      <p>Look at the two glowing vectors <code>b₁ = (89, 55)</code> and <code>b₂ = (144, 89)</code> in the 3D crystal chamber: they are squashed almost flat on top of each other (angle <code>0.0032°</code>!), hiding the true short secret vectors inside the exact same grid of dots.</p>
       <p><strong><button class="codex-link" data-codex="lattice">Lagrange–Gauss / LLL Reduction</button></strong> is astonishingly intuitive: repeatedly subtract the nearest integer multiple <code>μ</code> of the shorter vector from the longer one, then swap if the new vector is shorter!</p>
       <p class="highlight"><strong>Watch Geometry Collapse:</strong> Step through the reduction below (or write the 6-line Python loop) and watch the sheared 3D crystal snap all the way from <code>‖b‖ = 169.3</code> down to crisp <strong>90° orthogonal unit needles (‖b₁‖ = 1.0)</strong>!</p>
     `,
@@ -620,7 +621,7 @@ oracle.submit(best_k)
       <div class="eq-box">b₂ ← b₂ − μ · b₁ &nbsp;&nbsp;(halt when μ = 0)</div>
       <p>Terminates in <code>O(log max‖bᵢ‖)</code> steps with a Minkowski-reduced basis (<code>|⟨b₁, b₂⟩| ≤ ½‖b₁‖²</code>). Higher-dimensional LLL / BKZ generalizes this exact step to break biased ECDSA (HNP), partial RSA (Coppersmith), and weak LWE instances.</p>
     `,
-    marginNote: '"Consecutive Fibonacci numbers (89, 55) and (144, 89) are the worst-case input for Euclidean geometry—and LLL still collapses them from 0.008° to 90.0° in 6 crisp steps." — V.',
+    marginNote: '"Consecutive Fibonacci numbers (89, 55) and (144, 89) are the worst-case input for Euclidean geometry—and LLL still collapses them from 0.0032° to 90.0° in 6 crisp steps." — V.',
     starterPython: `# Real Python 3 — Lagrange-Gauss / 2D-LLL Lattice Reduction!
 # Available: b1, b2 (lists [x, y]), gauss_step(b1, b2) -> [nb1, nb2, mu],
 #            oracle.submit(b1, b2)
@@ -655,8 +656,8 @@ oracle.submit(v1, v2)
     broker: 'ACADEMIC CORPUS // SHANKS 1971',
     rewardModule: 'SQRT-ORBIT INTERFEROMETER',
     sourceTag: 'PILLAR II · SHANKS BABY-STEP GIANT-STEP',
-    briefing: 'A legacy Diffie–Hellman relay broadcasts g = 5, p = 97, h = 68. Walking one exponent at a time takes up to 96 steps. Use Shanks Baby-Step Giant-Step to collide two modular orbits in O(√p) = 16 multiplications!',
-    intelDrop: 'EXPONENT x = 61 LOCKED (5⁶¹ ≡ 68 mod 97): You just mastered the meet-in-the-middle √N complexity barrier at the heart of Diffie–Hellman and Elliptic Curve cryptanalysis.',
+    briefing: 'A legacy Diffie–Hellman relay broadcasts g = 5, p = 97, h = 68. Walking one exponent at a time takes up to 96 steps. Use Shanks Baby-Step Giant-Step to collide two modular orbits in square-root time: here m = 10 baby steps + 6 giant steps = 16 steps (worst case ≈ 2√p)!',
+    intelDrop: 'EXPONENT x = 61 LOCKED (5⁶¹ ≡ 68 mod 97): You just mastered the meet-in-the-middle √N barrier at the heart of Diffie–Hellman and Elliptic Curve cryptanalysis. Next: the Vault CA, whose broken RNG picked two RSA primes far too close together.',
     data: { p: C11_P, g: C11_G, h: C11_H, secretX: C11_X },
     objective: 'Precompute m = 10 cyan baby steps (5ʲ mod 97), then leap backward in amber giant steps (h · 5⁻ᵐⁱ mod 97) until the two 3D orbits collide!',
     paperTitle: 'PREPRINT 10-P // MEET-IN-THE-MIDDLE DISCRETE LOG',
@@ -664,7 +665,7 @@ oracle.submit(v1, v2)
       <h3>Collide Two Orbits in Square-Root Time</h3>
       <p>We need the secret exponent <code>x</code> such that <code>5ˣ ≡ 68 (mod 97)</code>. Write <code>x = i · m + j</code> with stride <code>m = 10</code> (roughly <code>√97</code>).</p>
       <p>First trace a short <strong>cyan arc</strong> of 10 baby steps (<code>5⁰, 5¹, …, 5⁹ mod 97</code>). Then leap backward from <code>68</code> in <strong>amber giant jumps</strong> of size <code>10</code>.</p>
-      <p class="highlight"><strong><button class="codex-link" data-codex="bsgs">The Collision Moment</button>:</strong> The instant an amber giant step lands on a cyan baby node (<code>i = 6, j = 1</code>), you instantly know <code>x = 6 × 10 + 1 = 61</code>—an exponential speedup per bit over naive search!</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="bsgs">The Collision Moment</button>:</strong> The instant an amber giant step lands on a cyan baby node (<code>i = 6, j = 1</code>), you instantly know <code>x = 6 × 10 + 1 = 61</code>—after only 10 + 6 = 16 steps. That is a <em>square-root</em> speedup: an n-bit exponent drops from about <code>2ⁿ</code> tries to about <code>2^(n/2)</code>. Huge—but still exponential in n, which is why real groups use 256-bit orders.</p>
     `,
     paperRigour: `
       <h3>Theorem (Shanks 1971) — Baby-Step Giant-Step Complexity</h3>
@@ -713,7 +714,7 @@ for i in range(m):
     rewardModule: 'EUCLIDEAN FAULT CLEAVER',
     sourceTag: 'PILLAR II & IV · BONEH–DEMILLO–LIPTON',
     briefing: 'A Citadel signing HSM uses CRT-RSA (N = p·q = 12,702,047, e = 65537). A single voltage glitch corrupted ONLY the mod-q branch during one signature. One Euclidean GCD cleaves the entire RSA modulus into primes p and q!',
-    intelDrop: 'MODULUS CLEAVED: N = 3,557 × 3,571! A single 1-millisecond power glitch completely destroyed RSA without ever factoring N directly.',
+    intelDrop: 'MODULUS CLEAVED: N = 3,557 × 3,571! A single 1-millisecond power glitch destroyed RSA without ever factoring N directly. Next: the Quantum Archive, where a horribly sheared lattice hides the geometry behind every attack still ahead.',
     data: C12_FAULT,
     objective: 'Given valid signature s and one glitched signature s\' on the same message, compute p = gcd(s - s\', N) to shatter the RSA modulus into primes (p, q).',
     paperTitle: 'PREPRINT 11-F // BELLCORE CRT-RSA FAULT ATTACK',
@@ -762,9 +763,9 @@ oracle.submit(p, q)
     rewardModule: 'EMPIRICAL FALSIFIER SUITE',
     sourceTag: 'PILLAR V · NOVEL RESEARCH METHODOLOGY',
     briefing: 'A rival lab submitted a preprint claiming Δ₀=(0x0040, 0) produces Δx₂=0x8100 in 2-round Speck32/64 with Probability 1.000! Don\'t trust their algebra—run 2,048 live Speck32/64 pairs, expose the hidden carry cascade, and submit the true audited bound!',
-    intelDrop: 'FLAW EXPOSED (CLAIMED 100% vs AUDITED 51.4%): Welcome to real cryptanalysis research. Replicating papers, auditing hidden assumptions, and measuring reality is how novel IACR ePrint breakthroughs are born.',
+    intelDrop: 'FLAW EXPOSED (CLAIMED 100% vs AUDITED 51.4%): Welcome to real cryptanalysis research—replicating papers and measuring reality is how new results are born. One task remains: make sure OUR paper\'s core identities are machine-checked in Lean 4.',
     data: C13_AUDIT,
-    objective: 'Empirically test the rival preprint\'s claim (Pr(Δx₂ = 0x8100) = 1.000) against 2,048 live 2-round Speck32/64 pairs and submit the true audited probability (~0.51).',
+    objective: 'Empirically test the rival preprint\'s claim (Pr(Δx₂ = 0x8100) = 1.000) against 2,048 live 2-round Speck32/64 pairs, then issue the correct peer-review verdict (A, B or C) explaining why the measured probability is only ~0.51.',
     paperTitle: 'PREPRINT 12-R // AUDITING A FLAWED PROOF',
     paperFieldNotes: `
       <h3>How Real Cryptanalysis Researchers Make Novel Discoveries</h3>
@@ -788,7 +789,7 @@ oracle.submit(p, q)
 k0 = 0x1918
 k1 = 0x2B18
 clean = 0
-total = 512
+total = 512  # the dock audits 2,048 pairs; 512 keeps the interpreter quick and still lands near 0.5
 
 for i in range(total):
     x = (i * 4099 + 17) & 0xFFFF
@@ -822,7 +823,7 @@ oracle.submit_audit(2, measured_prob)
     rewardModule: 'ECB PATTERN SCANNER',
     sourceTag: 'PILLAR I · ELECTRONIC CODEBOOK LEAK',
     briefing: 'A corporate security badge image was encrypted with a strong block cipher—but in naive ECB mode! Identical input blocks produce identical ciphertext blocks. Cluster the duplicate blocks to read the hidden single-digit PIN without the key!',
-    intelDrop: 'ACCESS DIGIT "7" REVEALED WITHOUT THE KEY: Even an unbreakable block cipher leaks visual structure in ECB mode—that is why real systems chain blocks with random IVs.',
+    intelDrop: 'ACCESS DIGIT "7" REVEALED WITHOUT THE KEY: Even an unbreakable block cipher leaks visual structure in ECB mode—that is why real systems chain blocks with random IVs. Kestrel\'s next drop: a captured Helios auth fob running real Speck32/64 in 1-round diagnostic mode.',
     data: C14_ECB,
     objective: 'Group identical ciphertext blocks on the 4×4 3D badge grid to expose the hidden single-digit PIN (0–9).',
     paperTitle: 'PREPRINT 14-M // THE ECB PENGUIN LEAK',
@@ -874,14 +875,14 @@ oracle.submit(7)
     rewardModule: 'PKCS#7 ORACLE PROBER',
     sourceTag: 'PILLAR I & IV · CBC PADDING ORACLE',
     briefing: 'The gateway upgraded from ECB to CBC mode—but leaks one single bit of error info: whether decrypted PKCS#7 padding is valid! Mutate the IV byte-by-byte to decrypt the secret 3-letter token without ever touching the cipher key!',
-    intelDrop: 'TOKEN "KEY" DECRYPTED WITHOUT THE KEY: A single "Invalid Padding" error message completely breaks CBC confidentiality in O(256 · L) oracle queries.',
+    intelDrop: 'TOKEN "KEY" DECRYPTED WITHOUT THE KEY: A single "Invalid Padding" error breaks CBC confidentiality in O(256 · L) oracle queries. The gateway logs point to Gate 02, where Speck32/64 now runs two full rounds.',
     data: C15_CBC,
     objective: 'Query oracle.check_padding(iv) while mutating IV bytes from right to left (pos 3 → 0) to decrypt the secret 3-character plaintext.',
     paperTitle: 'PREPRINT 15-V // VAUDENAY CBC PADDING ORACLE',
     paperFieldNotes: `
       <h3>One Tiny Error Message Breaks an Entire Cipher</h3>
       <p>In <button class="codex-link" data-codex="modes">CBC decryption</button>, the plaintext is <code>P = I ⊕ IV</code> where <code>I = D_K(C₁)</code> is the hidden intermediate block.</p>
-      <p>If we tweak the last byte <code>IV'[3]</code> until the server stops complaining about <em>"Bad Padding"</em>, we know <code>I[3] ⊕ IV'[3] == 0x01</code>—instantly revealing <code>I[3] = IV'[3] ⊕ 0x01</code> and real plaintext byte <code>P[3] = I[3] ⊕ IV[3]</code>!</p>
+      <p>If we tweak the last byte <code>IV'[3]</code> until the server stops complaining about <em>"Bad Padding"</em>, we know <code>I[3] ⊕ IV'[3] == 0x01</code>—<em>almost</em> always. (Rare false positive: if the plaintext's byte 2 happens to come out as <code>0x02</code>, then ending in <code>0x02 0x02</code> is also valid padding. The fix: flip <code>IV'[2]</code> and ask again—a genuine <code>0x01</code> ending stays valid, the <code>0x02 0x02</code> fluke breaks.) That reveals <code>I[3] = IV'[3] ⊕ 0x01</code> and real plaintext byte <code>P[3] = I[3] ⊕ IV[3]</code>!</p>
       <p class="highlight"><strong>March Right-to-Left:</strong> Force padding <code>0x01</code>, then <code>0x02 0x02</code>, then <code>0x03 0x03 0x03</code>, then <code>0x04 0x04 0x04 0x04</code> to peel every single plaintext byte straight out of the 3D block chain!</p>
     `,
     paperRigour: `
@@ -934,22 +935,22 @@ oracle.submit(secret)
     rewardModule: 'FERMAT SQUARE DIFFERENCER',
     sourceTag: 'PILLAR II · FERMAT RSA FACTORIZATION',
     briefing: 'A broken hardware RNG generated an RSA modulus N = 1,002,038,881 using two primes p and q that sit dangerously close together. Use Fermat\'s difference of squares (N = a² - b²) to factor N in milliseconds!',
-    intelDrop: 'RSA MODULUS FACTORED: 31,643 × 31,667 = 1,002,038,881 in just 1 step above √N! Real RSA requires primes separated by a large random gap.',
+    intelDrop: 'RSA MODULUS FACTORED: 31,643 × 31,667 = 1,002,038,881 on the very first step above √N! Real RSA requires primes separated by a large random gap. The CA\'s sister service—an off-ledger crypto wallet—has its own randomness problem.',
     data: C16_FERMAT,
-    objective: 'Start at a = ceil(√N) and increment until b² = a² - N is a perfect square, then cleave N into p = a - b and q = a + b.',
+    objective: 'Start at a = ⌈√N⌉ and increment if needed until b² = a² − N is a perfect square (here the very first try works, because the primes are extremely close), then cleave N into p = a − b and q = a + b.',
     paperTitle: 'PREPRINT 16-R // FERMAT FACTORIZATION OF CLOSE PRIMES',
     paperFieldNotes: `
       <h3>Difference of Squares Breaks Bad Prime Generators</h3>
       <p>Every odd composite number <code>N = p · q</code> can be written as <code>N = a² − b² = (a − b)(a + b)</code>, where <code>a = (p + q) / 2</code> is the midpoint and <code>b = (q − p) / 2</code> is half the gap.</p>
       <p>If <code>p</code> and <code>q</code> are close together, then <code>a</code> sits <strong>right above <code>√N</code></strong>!</p>
-      <p class="highlight"><strong><button class="codex-link" data-codex="rsa">Mathemagics B6</button> Meets RSA:</strong> Start at <code>a = isqrt(N) + 1</code>. Check if <code>a² − N</code> is a perfect square. For this broken CA key, <code>a = 31,655, b = 12</code> hits on the <strong>very first step</strong>!</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="rsa">Mathemagics (Book 0 companion) trick B6—difference of squares, a² − b² = (a − b)(a + b)—</button> Meets RSA:</strong> Start at <code>a = isqrt(N) + 1</code>. Check if <code>a² − N</code> is a perfect square. For this broken CA key, <code>a = 31,655, b = 12</code> hits on the <strong>very first step</strong>!</p>
     `,
     paperRigour: `
       <h3>Theorem (Fermat · Boneh 1999) — Close-Prime Vulnerability</h3>
       <p>If <code>|p − q| ≤ c · N^(1/4)</code>, then <code>a = (p+q)/2</code> satisfies <code>a − √N ≤ c² / 8</code>, so linear search upward from <code>⌈√N⌉</code> finds <code>b = √(a² − N)</code> in <code>O(c²)</code> steps:</p>
       <div class="eq-box">p = a − b = 31,643 &nbsp;&nbsp;|&nbsp;&nbsp; q = a + b = 31,667</div>
     `,
-    marginNote: '"Remember Mathemagics B6 (difference of squares)? That exact high-school identity destroys real-world RSA keys when a poor RNG picks primes too close together." — V.',
+    marginNote: '"Remember Mathemagics trick B6 from the Book 0 companion—the difference of squares, a² − b² = (a − b)(a + b)? That exact high-school identity destroys real-world RSA keys when a poor RNG picks primes too close together." — V.',
     starterPython: `# Real Python 3 — Fermat Factorization on Close RSA Primes (OP-16!)
 # Available: N (1002038881), isqrt(n), oracle.submit(p, q)
 
@@ -986,7 +987,7 @@ while True:
     rewardModule: 'ECDSA SECANT SOLVER',
     sourceTag: 'PILLAR II · ECDSA REPEATED NONCE ATTACK',
     briefing: 'Two off-ledger wallet signatures share the EXACT same r-value (r = 3,812 mod 10,007)—proving the wallet reused its random nonce k! Intersect the two linear signature equations to extract both k and the wallet\'s master private key d!',
-    intelDrop: 'WALLET PRIVATE KEY d = 4,219 EXTRACTED (NONCE k = 7,950): Reusing a single ECDSA nonce once is instantly fatal—the exact bug that broke the PS3 signing key and drained early Bitcoin wallets.',
+    intelDrop: 'WALLET PRIVATE KEY d = 4,219 EXTRACTED (NONCE k = 7,950): Reusing a single ECDSA nonce is instantly fatal—the bug that broke the PS3 signing key in 2010 and drained Android Bitcoin wallets in 2013 (a broken SecureRandom repeated nonces). Next: the exchange\'s edge API, whose token check says "no" a little too quickly.',
     data: C17_ECDSA,
     objective: 'Use the two signatures sharing r = 3,812 (mod n = 10,007) to solve k = (z₁ - z₂)·(s₁ - s₂)⁻¹ mod n and recover private key d = (s₁·k - z₁)·r⁻¹ mod n.',
     paperTitle: 'PREPRINT 17-E // ECDSA NONCE REUSE COLLAPSE',
@@ -1000,7 +1001,7 @@ while True:
       <h3>Proposition — Deterministic Private-Key Extraction under ECDSA Nonce Reuse</h3>
       <p>Given two valid signatures <code>(r, s₁)</code> on hash <code>z₁</code> and <code>(r, s₂)</code> on <code>z₂ ≠ z₁</code> over prime group order <code>n</code>:</p>
       <div class="eq-box">k ≡ (z₁ − z₂) · (s₁ − s₂)⁻¹ (mod n)<br/>d ≡ (s₁ · k − z₁) · r⁻¹ (mod n)</div>
-      <p>Because even a <em>partially biased</em> nonce leaks via LLL (OP-10), modern standards mandate deterministic RFC 6979 nonces or hedged EdDSA.</p>
+      <p>Because even a <em>partially biased</em> nonce leaks through lattice reduction (you will meet that attack later), modern standards use deterministic nonces (RFC 6979) or EdDSA, which derives its nonce deterministically from the key and message by design.</p>
     `,
     marginNote: '"Look at the 3D Dual-Signature Chamber: two slanted modular planes intersect along ONE blazing golden key spine—recovering both k = 7950 and master key d = 4219." — V.',
     starterPython: `# Real Python 3 — ECDSA Repeated-Nonce Private Key Recovery (OP-17!)
@@ -1036,22 +1037,22 @@ oracle.submit(k, d)
     broker: 'ACADEMIC CORPUS // KNUDSEN–WAGNER',
     rewardModule: 'ALL-SET ZERO-SUM PROBER',
     sourceTag: 'PILLAR I · INTEGRAL / DIVISION CRYPTANALYSIS',
-    briefing: 'Differential looks at pairs; Linear looks at parities; Integral Cryptanalysis saturates ALL 16 inputs (0..15) and XORs every output! Test 4 foundry chips to expose the two reduced-round bijective chips whose output XOR-sum collapses identically to 0x0!',
-    intelDrop: 'BALANCED CHIPS EXPOSED (CHIP-A & CHIP-C): You now command all three great pillars of symmetric-key cryptanalysis—Differential, Linear, and Integral (Zero-Sum)!',
+    briefing: 'Differential looks at pairs; Linear looks at parities; Integral Cryptanalysis looks at whole SETS of inputs. Feed each of 4 foundry chips every 4-bit input (0..15), XOR all 16 outputs, and flag the chips whose XOR-sum is exactly 0x0—the ones that are genuine permutations, as a real cipher component must be.',
+    intelDrop: 'BALANCED CHIPS EXPOSED (CHIP-A & CHIP-C): You have now touched all three great pillars of symmetric-key cryptanalysis—Differential, Linear, and Integral. Next: six live buses on Sub-Zero Mesh, three of them pure decoy static.',
     data: C18_INTEGRAL,
-    objective: 'Saturate each of the 4 chips with all 16 inputs (0..15), compute the XOR-sum of all 16 outputs, and flag the balanced chips (XOR-sum == 0).',
+    objective: 'Saturate each of the 4 chips with all 16 inputs (0..15), compute the XOR-sum of all 16 outputs, and flag the balanced chips (XOR-sum == 0, i.e. the true permutations).',
     paperTitle: 'PREPRINT 18-I // INTEGRAL & ZERO-SUM DISTINGUISHERS',
     paperFieldNotes: `
-      <h3>The 3rd Great Symmetric Attack: Saturate Everything &amp; XOR</h3>
-      <p>Instead of picking two inputs with a fixed difference, <button class="codex-link" data-codex="integral">Integral Cryptanalysis</button> feeds an <strong>ALL-set</strong>—every single value <code>0, 1, 2, …, 15</code> once—into a cipher and XORs all 16 outputs together.</p>
-      <p>Why? Because for any permutation over 4 bits, every output appears exactly once, and <code>0 ⊕ 1 ⊕ 2 ⊕ … ⊕ 15 == 0</code>! Even after mixing rounds, this <strong>Balanced (Zero-Sum)</strong> property survives far longer than expected.</p>
-      <p class="highlight"><strong>Audit All 4 Chips:</strong> Fire the 16-input ALL-set sweep across Chips A–D to expose which two collapse identically to <code>0x0</code>!</p>
+      <h3>The 3rd Great Symmetric Attack: Saturate a Set &amp; XOR</h3>
+      <p>Instead of picking two inputs with a fixed difference, <button class="codex-link" data-codex="integral">Integral Cryptanalysis</button> feeds a whole <strong>set</strong> of inputs: some input bits are <em>saturated</em> (they run through every possible value) while the rest stay fixed. Then it XORs the outputs over the set and looks for output bits that are <strong>balanced</strong> (XOR-sum 0) even after several rounds—something a random function would only do by luck.</p>
+      <p>Why does it work? Any permutation hit with ALL of its inputs outputs every value exactly once, and <code>0 ⊕ 1 ⊕ 2 ⊕ … ⊕ 15 == 0</code>. So over the full input set, <em>every</em> permutation sums to 0—that alone tells you nothing about strength. The real attack uses smaller saturated slices of a big cipher and tracks how long balance survives the rounds.</p>
+      <p class="highlight"><strong>Audit All 4 Chips:</strong> Each chip here is only 4 bits wide, so saturating all 16 inputs is the whole input space: the zero-sum test simply exposes which chips are true permutations (A and C) and which ones repeat outputs (B and D).</p>
     `,
     paperRigour: `
       <h3>Theorem (Knudsen–Wagner 2002 / Todo 2015 Division Property)</h3>
-      <p>For any bijection <code>F : 𝔽₂ⁿ → 𝔽₂ⁿ</code> (<code>n ≥ 2</code>), the integral sum over the full affine subspace satisfies:</p>
-      <div class="eq-box">⨁_{x ∈ 𝔽₂ⁿ} F(x) = 0 &nbsp;&nbsp;(Balanced Property)</div>
-      <p>Tracking algebraic degree via Todo's Division Property generalizes this zero-sum invariant across multi-round AES, PRESENT, and ARX constructions.</p>
+      <p>For any bijection <code>F : 𝔽₂ⁿ → 𝔽₂ⁿ</code> (<code>n ≥ 2</code>), summing over the <em>entire</em> input space gives:</p>
+      <div class="eq-box">⨁_{x ∈ 𝔽₂ⁿ} F(x) = 0</div>
+      <p>This holds for every permutation, so on its own it distinguishes nothing. A real integral distinguisher fixes some input bits, saturates a subset <code>S</code> of the others, and proves that certain output bits satisfy <code>⨁_{x ∈ S} F_r(x)[i] = 0</code> after <code>r</code> rounds (e.g. because their algebraic degree in the saturated bits is below <code>|S|</code>). Todo's Division Property automates tracking these balanced bits through multi-round AES, PRESENT, and ARX designs.</p>
     `,
     marginNote: '"Differential + Linear + Integral = the holy trinity of FSE/ToSC symmetric cryptanalysis. Now you have built working exploits for all three." — V.',
     starterPython: `# Real Python 3 — Integral / Zero-Sum Distinguisher (OP-18!)
@@ -1083,7 +1084,7 @@ for cid in range(oracle.chip_count):
     rewardModule: 'CRT ORBIT STITCHER',
     sourceTag: 'PILLAR II · POHLIG–HELLMAN + CRT',
     briefing: 'A Diffie-Hellman relay picked prime p = 211—whose group order p - 1 = 210 = 2 × 3 × 5 × 7 is completely smooth! Project 2^x ≡ h (mod 211) onto the 4 tiny gear subgroups and stitch them via the Chinese Remainder Theorem to recover x in 17 steps!',
-    intelDrop: 'DH SECRET x = 173 RECOVERED VIA CRT: Always use safe primes p = 2q + 1 (large prime subgroup order) so Pohlig-Hellman cannot shatter the discrete log into tiny gears!',
+    intelDrop: 'DH SECRET x = 173 RECOVERED VIA CRT: Use safe primes p = 2q + 1 so p − 1 = 2q has a huge prime factor q—the order-2 gear still leaks x mod 2 (one bit), but Pohlig–Hellman can no longer shatter the rest. Orbital Comms just broadcast one unpadded RSA dispatch to three relays with e = 3...',
     data: C19_POHLIG,
     objective: 'Project 2^x ≡ h (mod 211) into subgroups of orders 2, 3, 5, and 7 to find (x mod 2, x mod 3, x mod 5, x mod 7), then recombine via CRT.',
     paperTitle: 'PREPRINT 19-P // POHLIG–HELLMAN SUBGROUP REDUCTION',
@@ -1134,7 +1135,7 @@ oracle.submit(x)
     rewardModule: 'CRT CUBE-ROOT PRISM',
     sourceTag: 'PILLAR II · HÅSTAD BROADCAST RSA ATTACK',
     briefing: 'Syndicate command sent the SAME unpadded numeric dispatch M to 3 regional relays using public exponent e = 3 across distinct RSA moduli N₁=1927, N₂=3127, N₃=5893. Combine all 3 ciphertexts via CRT to reconstruct exact M³ and take its integer cube root—without factoring ANY modulus!',
-    intelDrop: 'DISPATCH M = 1,337 RECOVERED WITHOUT FACTORING A SINGLE RSA KEY: Textbook RSA with small e=3 and no randomized OAEP padding collapses completely under broadcast!',
+    intelDrop: 'DISPATCH M = 1,337 RECOVERED WITHOUT FACTORING A SINGLE RSA KEY: Textbook RSA with e = 3 and no randomized OAEP padding collapses under broadcast. Next: an ECDH handshake node that never checks whether your point is actually on its curve.',
     data: C20_HASTAD,
     objective: 'Recombine (c₁ mod N₁), (c₂ mod N₂), (c₃ mod N₃) via CRT to obtain C = M³ < N₁N₂N₃, then compute exact integer cube root M = icbrt(C).',
     paperTitle: 'PREPRINT 20-H // HÅSTAD BROADCAST ATTACK ON TEXTBOOK RSA',
@@ -1177,7 +1178,7 @@ oracle.submit(M)
     rewardModule: 'CHRONOMETER TIMING PROBER',
     sourceTag: 'PILLAR IV · EARLY-EXIT TIMING ORACLE',
     briefing: 'The edge gateway compares your 4-hex-digit MAC token one character at a time and exits immediately on the first mismatch! Every correct prefix character adds +22 µs of server latency. Measure microsecond spikes across 0–F to steal the secret auth token!',
-    intelDrop: 'MAC TOKEN "A7F3" STOLEN VIA LATENCY SPIKES: Early-exit string comparison reduces 16⁴ = 65,536 brute-force guesses to just 4 × 16 = 64 timing probes! Always use constant-time compare (hmac.compare_digest).',
+    intelDrop: 'MAC TOKEN "A7F3" STOLEN VIA LATENCY SPIKES: Early-exit comparison turns 16⁴ = 65,536 brute-force guesses into 4 × 16 = 64 timing probes. Always use constant-time compare (hmac.compare_digest). Next: the Black Foundry, where four chips claim to be cipher-grade permutations.',
     data: C21_TIMING,
     objective: 'Probe candidate hex digits (0–F) left-to-right via oracle.measure_us(guess), averaging 3 samples to defeat jitter and lock the slowest-responding hex digit at each position.',
     paperTitle: 'PREPRINT 21-T // EARLY-EXIT MAC TIMING SIDE-CHANNEL',
@@ -1189,7 +1190,7 @@ oracle.submit(M)
     `,
     paperRigour: `
       <h3>Side-Channel Model (Kocher 1996 · Crosby–Wallach 2009)</h3>
-      <p>Let <code>T(g) = T₀ + Δt · lcp(g, s) + ε</code> with prefix match length <code>lcp</code> and zero-mean network jitter <code>ε</code>. Averaging <code>k</code> trials reduces noise variance by <code>1/k</code>, isolating each byte sequentially in <code>O(k · |Σ| · L)</code> probes rather than <code>O(|Σ|^L)</code>.</p>
+      <p>Let <code>T(g) = T₀ + Δt · lcp(g, s) + ε</code> with prefix match length <code>lcp</code> and zero-mean network jitter <code>ε</code>. Averaging <code>k</code> trials shrinks the noise variance to <code>1/k</code> of its value (the standard deviation by <code>1/√k</code>), isolating each byte sequentially in <code>O(k · |Σ| · L)</code> probes rather than <code>O(|Σ|^L)</code>.</p>
       <div class="eq-box">Countermeasure: constant-time XOR accumulation (hmac.compare_digest)</div>
     `,
     marginNote: '"Click SCAN NEXT DIGIT to watch the 3D 16-column chronometer spike on the true hex character—then see how clean the 14-line Python 3 timing extractor is." — V.',
@@ -1229,7 +1230,7 @@ oracle.submit(found)
     rewardModule: 'LWE ERROR DECODER',
     sourceTag: 'PILLAR III · LEARNING WITH ERRORS (POST-QUANTUM)',
     briefing: 'You have reached the foundation of post-quantum cryptography (NIST ML-KEM / Kyber): Learning With Errors (LWE)! Twelve public equations hide secret vector s = (s₀, s₁) mod 97 behind tiny noise e ∈ {-1, 0, +1}. Exploit the low dimension by inverting 9 error hypotheses to snap the noisy hyperplane into focus!',
-    intelDrop: 'POST-QUANTUM LWE SECRET s = (19, 43) RECOVERED: Without tiny noise e, Gaussian elimination solves linear equations instantly. In real Kyber (n=512..1024), guessing the noise takes 2^128+ ops—making LWE quantum-resistant!',
+    intelDrop: 'POST-QUANTUM LWE SECRET s = (19, 43) RECOVERED: Without the noise e, Gaussian elimination solves the equations instantly. Real ML-KEM uses dimension 512–1024 and its best known attacks are lattice reductions costing well over 2^128 operations. Meanwhile, the OP-17 wallet patched nonce reuse—but its new RNG only fills the bottom 6 bits.',
     data: C22_LWE,
     objective: 'Test the 9 bounded error pairs (e₀, e₁) ∈ {-1, 0, +1}² on the first two samples mod 97, invert the 2×2 matrix to get candidate s = (s₀, s₁), and lock the unique s whose residuals stay within ±1 across all 12 samples.',
     paperTitle: 'PREPRINT 22-Q // LEARNING WITH ERRORS & QUANTUM RESISTANCE',
@@ -1237,15 +1238,15 @@ oracle.submit(found)
       <h3>Why a Tiny Pinch of Noise Protects the Post-Quantum Internet</h3>
       <p>Normal linear equations <code>a₀·s₀ + a₁·s₁ ≡ b (mod 97)</code> are trivial to solve with high-school algebra. <button class="codex-link" data-codex="lwe">Oded Regev's 2005 LWE breakthrough</button> adds a tiny random nudge <code>e ∈ {-1, 0, +1}</code> to every equation!</p>
       <p>Because our lab instance is only 2-dimensional with tiny error <code>{-1, 0, +1}</code>, there are only <code>3 × 3 = 9</code> possible noise pairs <code>(e₀, e₁)</code> on the first two samples! Try all 9, invert the 2×2 matrix mod 97, and check which <code>s = (s₀, s₁)</code> keeps all 12 residuals inside <code>[-1, +1]</code>!</p>
-      <p class="highlight"><strong>The Big Insight:</strong> In real NIST ML-KEM (Kyber), dimension <code>n = 768</code> makes <code>3⁷⁶⁸</code> completely unreachable—even for a quantum computer!</p>
+      <p class="highlight"><strong>The Big Insight:</strong> Real NIST ML-KEM (Kyber) works in dimension 512–1024 with similarly <em>narrow</em> noise (centered-binomial, η = 2 or 3). Its security does not come from the number of noise guesses but from the cost of the best lattice-reduction attacks (BKZ), which in these dimensions is far beyond reach—classically and, as far as anyone knows, quantumly.</p>
     `,
     paperRigour: `
       <h3>Definition (Regev 2005 · NIST FIPS 203 ML-KEM) — Search-LWE</h3>
       <p>Given samples <code>(a_i, b_i) ∈ ℤ_q^n × ℤ_q</code> where <code>b_i ≡ ⟨a_i, s⟩ + e_i (mod q)</code> with small error <code>|e_i| ≤ B</code>, recover <code>s ∈ ℤ_q^n</code>:</p>
       <div class="eq-box">s* = A⁻¹(b − e*) mod q &nbsp;&nbsp;s.t.&nbsp;&nbsp; ‖b − A·s*‖_∞ (centered mod q) ≤ 1</div>
-      <p>Reduces in worst-case to GapSVP / SIVP on lattices (connecting OP-10 LLL directly to post-quantum security).</p>
+      <p>Regev (2005) showed that worst-case lattice problems (GapSVP / SIVP) reduce—via a quantum reduction—<em>to</em> average-case LWE: solving random LWE instances would solve hard lattice problems in every instance. Conversely, lattice reduction (OP-10's LLL, BKZ) is the main tool for attacking LWE.</p>
     `,
-    marginNote: '"You just broke a low-dimension LWE instance—and discovered firsthand why real Kyber needs dimension n ≥ 512 and wide discrete Gaussian noise." — V.',
+    marginNote: '"You just broke a low-dimension LWE instance. Real ML-KEM keeps the noise just as narrow (centered binomial, η = 2 or 3) but works in dimension 512–1024, where lattice reduction—not noise guessing—sets the attack cost." — V.',
     starterPython: `# Real Python 3 — Low-Dimension LWE Error-Hypothesis Solver (OP-22!)
 # Available: q (97), samples (12 rows of [a0, a1, b]), mod_inv(a, m), centered_mod(v, q), oracle.submit(s0, s1)
 
@@ -1286,8 +1287,8 @@ for e0 in [-1, 0, 1]:
     broker: 'ACADEMIC CORPUS // NGUYEN–SHPARLINSKI',
     rewardModule: '6D LLL HNP REDUCER',
     sourceTag: 'PILLAR III · BIASED-NONCE ECDSA VIA 6×6 LLL',
-    briefing: 'The wallet fixed OP-17\'s nonce reuse—every signature now uses a DIFFERENT nonce k_i! Yet a buggy RNG leaks the top 8 bits (0 < k_i < 64 mod 10007). Embed 4 biased signatures into a 6×6 Kannan lattice and run real multi-dimensional LLL to pull private key d = 6,137 straight out of thin air!',
-    intelDrop: 'PRIVATE KEY d = 6,137 EXTRACTED FROM 4 BIASED NONCES: Even a tiny bias of a few leaked bits across signatures completely destroys ECDSA under LLL—the exact attack behind the 2013 Android Bitcoin & 2019 TPM-Fail breaks!',
+    briefing: 'The wallet fixed OP-17\'s nonce reuse—every signature now uses a DIFFERENT nonce k_i! Yet a buggy RNG only fills the bottom 6 bits: every nonce satisfies 0 < k_i < 64, while n = 10,007 is about 2^13.3—so roughly the top 7.3 bits of each nonce are always zero. Embed 4 biased signatures into a 6×6 Kannan lattice and run real multi-dimensional LLL to pull private key d = 6,137 straight out of thin air!',
+    intelDrop: 'PRIVATE KEY d = 6,137 EXTRACTED FROM 4 BIASED NONCES: Even a few always-zero nonce bits across signatures destroy ECDSA under LLL—the attack class behind real breaks such as TPM-Fail (2019). Back to Speck next: time to learn where that magic Δ₀ = (0x0040, 0) actually came from.',
     data: C23_HNP,
     objective: 'Run real 6×6 LLL lattice reduction (lll_reduce(basis, 0.99)) on the 4 biased-nonce ECDSA equations to find the short vector containing private key d.',
     paperTitle: 'PREPRINT 23-L // HIDDEN NUMBER PROBLEM ON BIASED ECDSA',
@@ -1298,8 +1299,8 @@ for e0 in [-1, 0, 1]:
     `,
     paperRigour: `
       <h3>Theorem (Howgrave-Graham &amp; Smart 2001 · Nguyen–Shparlinski 2002)</h3>
-      <p>Given <code>m = 4</code> ECDSA signatures with <code>0 &lt; k_i &lt; B = 64</code> modulo prime <code>n = 10,007</code>, form the <code>(m+2)×(m+2)</code> centered HNP lattice basis <code>L</code> with rows <code>n·e_i</code>, <code>(t_1,…,t_m, B/n, 0)</code>, and <code>(u_1−B/2,…,u_m−B/2, 0, B)</code>:</p>
-      <div class="eq-box">v ∈ LLL(L) with |v_{m+1}| = B &nbsp;⇒&nbsp; d ≡ ±(v_m · n / B) (mod n)</div>
+      <p>Given <code>m = 4</code> ECDSA signatures with <code>0 &lt; k_i &lt; B = 64</code> modulo prime <code>n = 10,007</code>, form the <code>(m+2)×(m+2)</code> centered HNP lattice basis <code>L</code> with rows <code>n·e_i</code>, <code>(t_1,…,t_m, B/n, 0)</code>, and <code>(u_1−B/2,…,u_m−B/2, 0, B)</code>. Numbering vector coordinates from 0 as the dock does (<code>v₀ … v₅</code> for <code>m = 4</code>), the target vector is <code>(k_1−B/2, …, k_4−B/2, d·B/n, B)</code>:</p>
+      <div class="eq-box">v ∈ LLL(L) with |v₅| = B &nbsp;⇒&nbsp; d ≡ ±(v₄ · n / B) (mod n)</div>
     `,
     marginNote: '"This is the moment Pillar II (ECDSA) and Pillar III (LLL Lattices) fuse into one of the most devastating real-world attacks in modern cryptanalysis." — V.',
     starterPython: `# Real Python 3 — 6x6 LLL Hidden Number Problem on Biased ECDSA (OP-23!)
@@ -1337,20 +1338,22 @@ for row in reduced:
     broker: 'ACADEMIC CORPUS // BIEHL–MEYER–MÜLLER',
     rewardModule: 'TWIST CURVE CONFINER',
     sourceTag: 'PILLAR II · INVALID-CURVE ECC ATTACK OVER 𝔽_101',
-    briefing: 'An ECDH node computes Q = d·P on y² = x³ + 2x + 3 (mod 101)—but NEVER checks whether your submitted point P actually lies on the curve! Because elliptic-curve addition formulas never use b = 3, send 3 points from invalid curves of tiny prime orders 3, 5, and 7, then stitch d mod 3, 5, 7 via CRT!',
-    intelDrop: 'ECDH SECRET d = 79 EXTRACTED VIA INVALID CURVES: Standard short-Weierstrass addition formulas ignore parameter b completely! Production ECDH MUST validate y² ≡ x³ + ax + b (mod p) before scalar multiplication.',
+    briefing: 'An ECDH node computes Q = d·P on y² = x³ + 2x + 44 (mod 101)—a curve of prime order 109—but NEVER checks whether your submitted point P actually lies on that curve! The point-addition and doubling formulas never use b, so send 3 points of tiny prime orders 3, 5 and 7 taken from other (invalid) curves, then stitch d mod 3, 5, 7 via CRT!',
+    intelDrop: 'ECDH SECRET d = 79 EXTRACTED VIA INVALID CURVES: Short-Weierstrass formulas never touch b, so production ECDH MUST validate y² ≡ x³ + ax + b (mod p) before scalar multiplication. Next: the Silicon Foundry smartcard—where the math is fine, but the power line talks.',
     data: C24_ECC,
-    objective: 'Query the server on 3 invalid-curve points of orders 3, 5, and 7 over 𝔽_101, solve each tiny discrete log Q_i = (d mod q_i)·P_i, and recombine via CRT.',
+    objective: 'Query the server with 3 invalid-curve points of orders 3, 5, and 7 over 𝔽_101, solve each tiny discrete log Q_i = (d mod q_i)·P_i, and recombine via CRT.',
     paperTitle: 'PREPRINT 24-E // INVALID-CURVE SMALL-SUBGROUP ECC ATTACK',
     paperFieldNotes: `
       <h3>The Invisible Parameter <code>b</code> in Elliptic Curve Addition</h3>
-      <p>Every point on <code>y² ≡ x³ + 2x + 3 (mod 101)</code> is added using slope <code>λ = (3x₁² + a) / (2y₁)</code>. Look closely: <strong>the constant <code>b = 3</code> never appears in the addition formula!</strong></p>
-      <p>If the server forgets to verify that your point <code>P</code> satisfies <code>b = 3</code>, you can feed it points from weak <button class="codex-link" data-codex="ecc">invalid curves</button> <code>b' ∈ {13, 77, 49}</code> that have tiny prime orders <code>3, 5, 7</code>—leaking <code>d mod 3</code>, <code>d mod 5</code>, and <code>d mod 7</code> for instant CRT recovery!</p>
+      <p>On <code>y² ≡ x³ + 2x + 44 (mod 101)</code> two different points are added with slope <code>λ = (y₂ − y₁) / (x₂ − x₁)</code>, and a point is doubled with <code>λ = (3x₁² + a) / (2y₁)</code>. Look closely: <strong>the constant <code>b = 44</code> appears in neither formula!</strong> The honest curve has prime order 109, so it has no small subgroups to exploit.</p>
+      <p>If the server forgets to verify that your point <code>P</code> is on the real curve, you can feed it points from <button class="codex-link" data-codex="ecc">invalid curves</button> <code>b' ∈ {13, 77, 49}</code>. Those curves have orders 102, 115 and 91, and you pick a <strong>point</strong> of tiny prime order <code>3, 5, 7</code> on each—leaking <code>d mod 3</code>, <code>d mod 5</code>, and <code>d mod 7</code>.</p>
+      <p><strong>Honest caveat:</strong> CRT only gives <code>d mod 105</code>. That is enough here because <code>d = 79 &lt; 105</code>; a real attacker keeps harvesting small-order points until the product of the orders exceeds the real group order.</p>
     `,
     paperRigour: `
       <h3>Theorem (Biehl–Meyer–Müller 2000, CRYPTO) — Invalid-Curve Confinement</h3>
       <p>Short-Weierstrass group laws depend only on <code>a</code>, not <code>b</code>. Submitting <code>P_i ∈ E_{a,b'_i}(𝔽_p)</code> of small order <code>q_i</code> to an unvalidated ECDH oracle leaks <code>d mod q_i</code> in <code>O(q_i)</code> steps:</p>
-      <div class="eq-box">Q_i = d · P_i = (d mod q_i) · P_i &nbsp;⇒&nbsp; d = CRT({d mod q_i}, {q_i})</div>
+      <div class="eq-box">Q_i = d · P_i = (d mod q_i) · P_i &nbsp;⇒&nbsp; d ≡ CRT({d mod q_i}, {q_i}) (mod ∏ q_i)</div>
+      <p>Recovery is unique once <code>∏ q_i</code> exceeds the order of the honest group (here <code>105 &lt; 109</code>, so the toy relies on <code>d &lt; 105</code>).</p>
     `,
     marginNote: '"Click any of the 3 orbiting invalid-curve rings in 3D space—or run the real 𝔽_101 ec_mul Python exploit—to drain the ECDH private scalar d = 79." — V.',
     starterPython: `# Real Python 3 — Invalid-Curve Small-Subgroup ECC Attack over F_101 (OP-24!)
@@ -1391,22 +1394,23 @@ oracle.submit(d)
     broker: 'ACADEMIC CORPUS // MOUHA · BIRYUKOV',
     rewardModule: 'LIPMAA-MORIAI SAT SEARCHER',
     sourceTag: 'PILLAR I · AUTOMATED 3R SPECK32/64 TRAIL SEARCH',
-    briefing: 'Why did EVERY Speck32/64 research paper—including OP-05, OP-06, and Paper 1—start with input difference Δ₀ = (0x0040, 0x0000)? Sweep all 16 single-bit differences using exact Lipmaa–Moriai xdp+ weights across 3 Speck32/64 rounds to discover the unique weight-3 optimum automatically!',
-    intelDrop: 'OPTIMAL 3-ROUND TRAIL Δ₀ = (0x0040, 0x0000) DISCOVERED (WEIGHT = 3, Pr = 2⁻³): Because ROR₇(0x0040) = 0x8000 lands directly on the carry-free MSB slot, Round 1 pays ZERO weight (w₁ = 0)!',
+    briefing: 'Why do Gohr\'s 2019 neural distinguisher and the Speck32/64 work that followed it—including OP-05, OP-06, and Paper 1—start from input difference Δ₀ = (0x0040, 0x0000)? Sweep all 16 single-bit differences, follow each one\'s carry-free trail through 3 Speck32/64 rounds with exact Lipmaa–Moriai xdp+ weights, and find the unique weight-3 winner.',
+    intelDrop: 'BEST SINGLE-BIT 3-ROUND TRAIL Δ₀ = (0x0040, 0x0000) FOUND (WEIGHT = 3, Pr = 2⁻³): Because ROR₇(0x0040) = 0x8000 lands on the carry-free MSB slot, Round 1 pays ZERO weight (w₁ = 0). With the trail in hand, the Black Vault // Seed 79500 is finally in range.',
     data: C25_SAT,
     objective: 'Evaluate exact 3-round Speck32/64 Lipmaa–Moriai differential weights across all 16 single-bit differences Δx₀ = 1 << b and submit the minimum-weight input difference.',
     paperTitle: 'PREPRINT 25-S // AUTOMATED ARX DIFFERENTIAL TRAIL SEARCH',
     paperFieldNotes: `
       <h3>How Cryptanalysts Discover Magic Input Differences</h3>
-      <p>Back in OP-05 and OP-06 we handed you the famous input difference <code>Δ₀ = (0x0040, 0x0000)</code>. Where did researchers find it? By running an <button class="codex-link" data-codex="sattrail">automated trail searcher</button> (SAT / MILP / Branch-and-Bound)!</p>
-      <p>Each round's modular addition pays an exact <strong>Lipmaa–Moriai weight</strong> <code>w = −log₂(xdp⁺)</code> equal to the number of non-MSB bits that can trigger carries. Only <strong>bit 6 (<code>0x0040</code>)</strong> rotates via <code>ROR₇</code> straight into bit 15 (<code>0x8000</code>)—paying <strong>0 bits of weight</strong> in Round 1 and winning the 3-round race at total weight <code>3</code>!</p>
+      <p>Back in OP-05 and OP-06 we handed you the famous input difference <code>Δ₀ = (0x0040, 0x0000)</code>. Where did researchers find it? With <button class="codex-link" data-codex="sattrail">automated trail searchers</button> (SAT / MILP / branch-and-bound) that explore millions of multi-bit trails. Here you run a tiny slice of that idea by hand: 16 candidates, one trail each.</p>
+      <p>Each round's modular addition pays an exact <strong>Lipmaa–Moriai weight</strong> <code>w = −log₂(xdp⁺)</code> equal to the number of non-MSB bits that can trigger carries. Along each candidate's carry-free trail, only <strong>bit 6 (<code>0x0040</code>)</strong> rotates via <code>ROR₇</code> straight into bit 15 (<code>0x8000</code>)—paying <strong>0 bits of weight</strong> in Round 1 and winning at total weight <code>3</code>: the unique optimum <em>among the 16 single-bit input differences</em>.</p>
     `,
     paperRigour: `
       <h3>Algorithm (Lipmaa–Moriai 2001 · Biryukov–Velichkov 2014)</h3>
       <p>For 16-bit modular addition differential <code>(α, β → γ)</code>, validity requires <code>eq(α,β,γ)≪1 ∧ (α⊕β⊕γ⊕(α≪1)) = 0</code> and exact weight <code>w = HW(¬eq(α,β,γ) ∧ 0x7FFF)</code>:</p>
       <div class="eq-box">min_{b ∈ 0..15} (w₁ + w₂ + w₃) = 0 + 1 + 2 = 3 &nbsp;&nbsp;at&nbsp;&nbsp; Δx₀ = 0x0040 (b = 6)</div>
+      <p>This is a single-trail enumeration (one carry-free output difference per round, 16 starting points). A full SAT/MILP search encodes these same validity and weight constraints for every bit of every round and lets the solver prove optimality over all trails.</p>
     `,
-    marginNote: '"You are no longer just using someone else\'s trail—you just built the exact automated trail-discovery engine that finds optimal ARX distinguishers from scratch!" — V.',
+    marginNote: '"You are no longer just using someone else\'s trail—you just rebuilt, in miniature, the weight bookkeeping that SAT and MILP trail-search tools automate at full scale." — V.',
     starterPython: `# Real Python 3 — Automated 3-Round Speck32/64 Trail Searcher (OP-25!)
 # Available: ror16(v, r), rol16(v, r), xdp_weight16(da, db, dc), oracle.submit(best_dx0, best_w)
 
@@ -1451,23 +1455,23 @@ oracle.submit(best_dx0, best_w)
     broker: 'PAPER 2 // 22 KERNEL-ONLY PROOFS',
     rewardModule: 'Q.E.D. KERNEL CERTIFICATE',
     sourceTag: 'PILLAR V · PAPER 2 FORMAL IDENTITY VERIFICATION',
-    briefing: 'The crowning theorem of NULLSPACE! Paper 2 backs its 14-round Seed 79500 Speck32/64 attack with 22 kernel-only Lean 4 formal proofs. Exhaustively verify the 3 core algebraic identities—Pair-Fold Cancellation, MSB Twin-Key Symmetry, and the Walsh XOR-Convolution Theorem—to seal the Sovereign Certificate!',
+    briefing: 'The crowning theorem of NULLSPACE! Paper 2 backs its 14-round Seed 79500 Speck32/64 attack with 22 kernel-only Lean 4 formal proofs. Spot-check the 3 core algebraic identities those proofs establish—Pair-Fold Cancellation, MSB Twin-Key Symmetry, and the Walsh XOR-Convolution Theorem—and pick the reason each one holds to seal the Sovereign Certificate!',
     intelDrop: 'ALL 3 CORE PAPER 2 THEOREMS VERIFIED Q.E.D. (ZERO COUNTEREXAMPLES): You have journeyed from single light-switch bits (OP-01) all the way to formally verified 14-round Walsh cryptanalysis & post-quantum lattices!',
     data: C26_LEAN,
-    objective: 'Verify all 3 core Paper 2 algebraic identities exhaustively (Pair-Fold, MSB Twin-Key Symmetry mod 256, and FWHT XOR-Convolution) to achieve Q.E.D.',
+    objective: 'Justify and spot-check the 3 core Paper 2 algebraic identities proven in Lean 4 (Pair-Fold, MSB Twin-Key Symmetry mod 256, and FWHT XOR-Convolution) to achieve Q.E.D.',
     paperTitle: 'PREPRINT 26-QED // KERNEL-VERIFIED CRYPTANALYSIS (LEAN 4)',
     paperFieldNotes: `
       <h3>Code That Cannot Lie — Formal Proof Meets Cryptanalysis</h3>
-      <p>In OP-13 you caught a rival paper whose hand-waved proof had a 49% error. How do we make sure <em>our</em> 14-round Speck32/64 attack (Paper 2) has <strong>zero hidden bugs</strong>? We prove its algebraic laws in <button class="codex-link" data-codex="lean">Lean 4</button>!</p>
+      <p>In OP-13 you caught a rival paper that claimed probability 1.0 when the truth was about 0.5—off by a factor of 2. How do we make sure <em>our</em> 14-round Speck32/64 attack (Paper 2) has <strong>zero hidden bugs</strong>? We prove its algebraic laws in <button class="codex-link" data-codex="lean">Lean 4</button>!</p>
       <p>Audit all 3 crowning lemmas right here: <strong>(1) Pair-Fold Key Cancellation</strong>, <strong>(2) MSB Twin-Key Addition Symmetry</strong> (explaining why <code>0xB3</code> and <code>0x33</code> share the twin ridge in OP-07!), and <strong>(3) Exact Walsh–Hadamard XOR-Convolution</strong>!</p>
     `,
     paperRigour: `
       <h3>Three Machine-Checked Theorems (Paper 2 · Lean 4 Kernel)</h3>
       <div class="eq-box">1. (x ⊕ k) ⊕ (y ⊕ k) = x ⊕ y<br/>2. ((a ⊕ 2ⁿ⁻¹) + b) mod 2ⁿ = ((a + b) mod 2ⁿ) ⊕ 2ⁿ⁻¹<br/>3. FWHT⁻¹(FWHT(H) ⊙ FWHT(T))[k] = ∑_c H[c] · T[c ⊕ k]</div>
-      <p>Exhaustively checked over every state in <code>𝔽₂⁸</code> with zero floating-point drift or unstated independence assumptions.</p>
+      <p>The general statements (for every word size and every input) are what the Lean 4 kernel proves. The checks you run here are <em>spot-checks</em> of those theorems: Lemma 1 over all 4-bit <code>x, y, k</code>, Lemma 2 over all 8-bit <code>a, b</code> (the Python starter samples a 64 × 64 corner), and Lemma 3 on one 16-point example, compared with a small floating-point tolerance.</p>
     `,
     marginNote: '"From light switches to LLL, Elliptic Curves, Post-Quantum LWE, and Lean 4 formal proofs. You are ready to write your own ePrint paper." — V.',
-    starterPython: `# Real Python 3 — Exhaustive Formal Identity Audit for Paper 2 (OP-26!)
+    starterPython: `# Real Python 3 — Spot-check the identities Paper 2 proves in Lean 4 (OP-26!)
 # Available: walsh_xor_convolve(H, T), oracle.submit_qed(t1, t2, t3)
 
 # Lemma 1: Pair-Fold Key Cancellation

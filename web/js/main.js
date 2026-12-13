@@ -32,7 +32,9 @@ import {
   bin8
 } from './crypto.js';
 import { runPythonExploit } from './pythonRunner.js';
-import { CodexController } from './codex.js';
+import { CodexController, CODEX_ARTICLES } from './codex.js';
+import { OP_HINTS } from './hints.js';
+import { OP_PREREQS, ACADEMY_ORDER, isPrimerComplete, clearCheckProgress, loadCheckProgress } from './academy.js';
 import { OpsMapModal, getOperativeRank } from './opsModal.js';
 import { getOpStars, renderStarsText, getRecommendedNextOp } from './ontology.js';
 import { CipherForgeModal, decodeForgePayload, buildForgedContract } from './forge.js';
@@ -148,6 +150,7 @@ const appEl = $('app');
 const audio = new CyberAudioEngine();
 const osc = new SignalOscilloscope($('oscCanvas'));
 const codex = new CodexController(audio);
+codex.onClose = () => renderPaper();
 const drillModal = new SpeedDrillModal(audio);
 const forgeModal = new CipherForgeModal(audio, customContract => {
   FORGED_CONTRACT = customContract;
@@ -166,6 +169,7 @@ function resetAllProgress() {
     localStorage.removeItem('nullspace_guide_done');
     localStorage.removeItem('nullspace_drill_best_v1');
   } catch {}
+  clearCheckProgress();
   Object.keys(appState.solved).forEach(k => { appState.solved[k] = false; });
   appState.mastery = {};
   appState.lastScores = {};
@@ -582,7 +586,15 @@ function renderPaper() {
 
   $('paperHeader').textContent = c.paperTitle;
   $('sourceTag').textContent = c.sourceTag;
-  $('paperHtml').innerHTML = appState.paperMode === 'field' ? c.paperFieldNotes : c.paperRigour;
+  const prereqs = OP_PREREQS[id] || [];
+  const checkProg = loadCheckProgress();
+  const prereqHtml = prereqs.length ? `<div class="prereq-strip"><span class="prereq-lbl">BEFORE YOU START →</span>${prereqs.map(pid => {
+    const art = CODEX_ARTICLES[pid];
+    if (!art) return '';
+    const done = art.tier === 'ACADEMY' ? isPrimerComplete(pid, checkProg) : codex.isConceptMastered(pid);
+    return `<button class="prereq-chip ${done ? 'done' : ''}" data-codex="${pid}" title="${art.summary.replace(/"/g, '&quot;')}">${done ? '✓ ' : ''}${art.title}</button>`;
+  }).join('')}</div>` : '';
+  $('paperHtml').innerHTML = (appState.paperMode === 'field' ? prereqHtml : '') + (appState.paperMode === 'field' ? c.paperFieldNotes : c.paperRigour);
   $('marginNoteText').textContent = c.marginNote;
 
   const intelCard = $('intelDropCard');
@@ -611,12 +623,20 @@ function renderHints(c) {
     return;
   }
   const pyHeader = (c.starterPython || '').split('\n').find(l => l.includes('Available:')) || '# Switch to PYTHON 3 to inspect the exact oracle API';
-  const steps = [
-    `<strong>1. INTUITION:</strong> ${c.objective}`,
-    `<strong>2. API &amp; STRATEGY:</strong> <code>${pyHeader.replace(/^#\s*/, '')}</code>`,
-    `<strong>3. FULL VERIFIED PATH:</strong> Switch to <strong>PATCHBAY</strong> to trace each step visually, or click <strong>SOLUTION</strong> in the Python 3 tab to inspect and run the exact exploit.`
-  ];
-  box.innerHTML = steps.slice(0, lvl).map(s => `<div class="hint-step">${s}</div>`).join('');
+  const ladder = OP_HINTS[appState.contractId];
+  const labels = ['1. NUDGE', '2. METHOD', '3. WORKED STEP'];
+  const steps = ladder
+    ? ladder.map((h, i) => `<strong>${labels[i]}:</strong> ${h}`)
+    : [
+      `<strong>1. INTUITION:</strong> ${c.objective}`,
+      `<strong>2. API &amp; STRATEGY:</strong> <code>${pyHeader.replace(/^#\s*/, '')}</code>`,
+      `<strong>3. FULL VERIFIED PATH:</strong> Switch to <strong>PATCHBAY</strong> to trace each step visually, or click <strong>SOLUTION</strong> in the Python 3 tab to inspect and run the exact exploit.`
+    ];
+  box.innerHTML = steps.slice(0, lvl).map(s => `<div class="hint-step">${s}</div>`).join('')
+    + (lvl >= 3 ? `<div class="hint-step mono-dim">Python API: <code>${pyHeader.replace(/^#\s*/, '')}</code></div>` : '');
+  box.querySelectorAll('[data-codex]').forEach(link => {
+    link.addEventListener('click', () => codex.open(link.dataset.codex, 'intuition', appState.solved));
+  });
   box.classList.remove('hidden');
 }
 
@@ -776,7 +796,7 @@ function renderProbeDock() {
         }).join('')}
       </div>
       <div class="probe-actions">
-        <span class="mono-dim">${isSilent ? 'ZERO CARRIES! Carry fell cleanly off mod 256!' : 'Test bits b0..b7 to discover which single bit triggers ZERO carry sparks.'}</span>
+        <span class="mono-dim">${isSilent ? 'TOP-BIT CARRY DISCARDED — the difference passes with probability 1!' : 'Test bits b0..b7 to find the single bit whose difference ALWAYS survives the addition.'}</span>
         <button class="btn-primary-sm" id="btnCarryFire">${breached ? 'NEXT: ECB GHOST ▸' : 'LOCK SILENT BIT'}</button>
       </div>
     `;
@@ -2175,7 +2195,7 @@ function renderPatchbay() {
   } else if (id === 'ecc') {
     const locked = breached ? 3 : appState.ecc.rems.filter(v => v !== null).length;
     nodes = [
-      { title: 'BYPASS_CURVE_CHECK', meta: 'Short-Weierstrass ignores b=3', state: 'locked' },
+      { title: 'BYPASS_CURVE_CHECK', meta: 'Add/double formulas never use b', state: 'locked' },
       { title: 'CRAFT_3_WEAK_CURVES', meta: 'Orders 3, 5, 7 over 𝔽_101', state: locked > 0 ? 'locked' : 'active' },
       { title: 'SOLVE_TINY_DLOGS', meta: `${locked}/3 invalid curves cracked`, state: locked === 3 ? 'locked' : '' },
       { title: 'CRT_STITCH_SCALAR', meta: breached ? 'd = 79 EXTRACTED ✓' : 'Combine mod (3, 5, 7)', state: breached ? 'locked' : '' }
@@ -2801,6 +2821,13 @@ $('btnCodex').addEventListener('click', () => {
   const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', ecb: 'modes', speck: 'speck', cbc: 'modes', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', fermat: 'rsa', ecdsa: 'ecdsa', integral: 'integral', pohlig: 'pohlig', hastad: 'hastad', timing: 'timing', lwe: 'lwe', hnp: 'hnp', ecc: 'ecc', sattrail: 'sattrail', lean: 'lean', bellcore: 'bellcore', audit: 'audit' };
   codex.open(topicMap[getEffectiveMode(appState.contractId)] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
 });
+function openAcademy() {
+  const prog = loadCheckProgress();
+  const next = ACADEMY_ORDER.find(pid => !isPrimerComplete(pid, prog)) || 'beyond';
+  codex.open(next, 'intuition', appState.solved);
+}
+$('btnAcademy').addEventListener('click', openAcademy);
+$('btnGuideAcademy')?.addEventListener('click', openAcademy);
 $('btnRevealHint').addEventListener('click', () => {
   appState.hintLevel = Math.min(3, appState.hintLevel + 1);
   audio.playClick(500 + appState.hintLevel * 70, 0.08);

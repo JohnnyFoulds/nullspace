@@ -2,6 +2,7 @@
 // Hyperlinked directly from Field Notes & Rigour preprints without leaving the Cyberdeck.
 
 import { ror16, rol16, speck32Round, addWithCarries, fwht, parity4, LINEAR_SBOX, hammingWeight, gaussReduceStep, latticeAngleDeg, modPow, gcd, hex2, hex4, bin8, bin16 } from './crypto.js';
+import { ACADEMY_ARTICLES, ACADEMY_ORDER, ACADEMY_OPS, ACADEMY_SANDBOXES, checkAnswer, loadCheckProgress, saveCheckProgress, isPrimerComplete } from './academy.js';
 
 export const CODEX_ARTICLES = {
   bits: {
@@ -134,7 +135,7 @@ export const CODEX_ARTICLES = {
       <p>Seeing a <code>0</code> strongly favors "RANDOM" (<code>log₂(0.04 / 0.50) ≈ -3.64 bits</code>). Add these bit-scores across 24 pairs: real channels skyrocket above <code>+100 bits</code> while decoys plunge below <code>-200 bits</code>!</p>
     `,
     rigour: `
-      <p>By the Neyman–Pearson lemma, the optimal decision statistic between distributions <code>P_real</code> and <code>P_rand</code> is the log-likelihood ratio <code>LLR(x) = ∑ log₂(P_real(xᵢ) / P_rand(xᵢ))</code>. Paper 1 computes exact last-round transition probabilities to benchmark neural distinguishers against this Bayes-optimal ceiling.</p>
+      <p>By the Neyman–Pearson lemma, the most powerful test between distributions <code>P_real</code> and <code>P_rand</code> compares the log-likelihood ratio <code>LLR(x) = log₂(P_real(x) / P_rand(x))</code> with a threshold chosen for the false-positive rate you can tolerate; threshold 0 is the equal-prior MAP (maximum a posteriori) rule. Writing the LLR as a sum of per-bit terms <code>∑ log₂(P_real(xᵢ) / P_rand(xᵢ))</code> assumes the bits are independent—the naive-Bayes approximation. Paper 1 computes exact last-round transition probabilities to benchmark neural distinguishers against the Bayes-optimal ceiling.</p>
     `,
     links: ['speck', 'walsh', 'multiround'],
     sandbox: 'bayes'
@@ -148,10 +149,10 @@ export const CODEX_ARTICLES = {
     summary: 'Score every candidate key simultaneously via XOR-convolution in O(N log N) time.',
     intuition: `
       <p>Think of <strong>FWHT</strong> as the binary cousin of the Fourier transform. Instead of sine waves, it decomposes any array of numbers into <code>+1 / -1</code> parity waves.</p>
-      <p><strong>Why Cryptanalysts Love It:</strong> Scoring all <code>N</code> keys against a template via XOR (<code>S[k] = sum H[c] * T[c ^ k]</code>) normally takes <code>N²</code> steps. In the Walsh domain, XOR-convolution becomes simple <strong>element-by-element multiplication</strong>! Transform both arrays, multiply, transform back—exact same answer, exponentially faster.</p>
+      <p><strong>Why Cryptanalysts Love It:</strong> Scoring all <code>N</code> keys against a template via XOR (<code>S[k] = sum H[c] * T[c ^ k]</code>) normally takes <code>N²</code> steps. In the Walsh domain, XOR-convolution becomes simple <strong>element-by-element multiplication</strong>! Transform both arrays, multiply, transform back—exact same answer in about <code>N log N</code> steps instead of <code>N²</code>: roughly 10× fewer for 256 keys and about 1,300× fewer for 65,536 keys. A big polynomial win, not an exponential one.</p>
     `,
     rigour: `
-      <p>For <code>f, g : 𝔽₂ⁿ → ℝ</code>, the Walsh–Hadamard transform <code>f̂(u) = ∑ (−1)^⟨u,x⟩ f(x)</code> diagonalises XOR-convolution: <code>FWHT(f ⊛_⊕ g) = FWHT(f) ⊙ FWHT(g)</code>. Since FWHT is self-inverse up to <code>2⁻ⁿ</code>, exact Bayesian key ranking runs in <code>O(n · 2ⁿ)</code> rather than <code>O(4ⁿ)</code>.</p>
+      <p>For <code>f, g : 𝔽₂ⁿ → ℝ</code>, the Walsh–Hadamard transform <code>f̂(u) = ∑ (−1)^⟨u,x⟩ f(x)</code> diagonalises XOR-convolution: <code>FWHT(f ⊛_⊕ g) = FWHT(f) ⊙ FWHT(g)</code>. Since FWHT is self-inverse up to <code>2⁻ⁿ</code>, exact Bayesian key ranking runs in <code>O(n · 2ⁿ)</code> rather than <code>O(4ⁿ)</code>—a speedup of about <code>N / log N</code> for <code>N = 2ⁿ</code> keys.</p>
     `,
     links: ['xor', 'bayes', 'multiround'],
     sandbox: 'walsh'
@@ -182,7 +183,7 @@ export const CODEX_ARTICLES = {
     summary: 'Approximate a nonlinear S-box with a biased XOR parity equation using passive known plaintexts.',
     intuition: `
       <p>Pick an input bit-mask <code>α</code> and output mask <code>β</code>. Check how often <code>parity(α &amp; x) == parity(β &amp; S[x])</code> across all 16 inputs.</p>
-      <p>Random noise agrees <code>8/16</code> times (<code>bias = 0</code>). Finding a mask that agrees <code>14/16</code> times (<code>bias = +6/16</code>) lets passive eavesdroppers extract secret key bits without ever choosing a plaintext!</p>
+      <p>An ideal random function agrees <code>8/16</code> times <em>on average</em> (<code>bias = 0</code>)—but no real S-box is flat everywhere: Parseval's identity fixes the total of the squared biases in each row, so some masks must stand out. In OP-08's S-box four masks hit <code>±6</code>: <code>(0x3, 0x7)</code> and <code>(0xB, 0xF)</code> agree <code>14/16</code> times (<code>+6</code>), while <code>(0x7, 0x3)</code> and <code>(0xC, 0xC)</code> agree only <code>2/16</code> times (<code>−6</code>)—equally useful, you just flip the guessed parity. Either way, passive eavesdroppers extract secret key bits without ever choosing a plaintext!</p>
     `,
     rigour: `
       <p>The Linear Approximation Table <code>LAT[α][β] = #{x : ⟨α,x⟩ = ⟨β,S(x)⟩} − 2ⁿ⁻¹</code> is directly proportional to the 2D Walsh–Hadamard spectrum of the S-box coordinate functions. Multi-round linear trails combine biases via Matsui's Piling-Up Lemma: <code>ε = 2^(r−1) ∏ εᵢ</code>.</p>
@@ -198,11 +199,11 @@ export const CODEX_ARTICLES = {
     source: 'PILLAR IV · BRIER–CLAVIER–OLIVIER (2004) · CHES',
     summary: 'Break mathematically strong ciphers on real hardware by correlating power traces against Hamming Weight.',
     intuition: `
-      <p>Microchips consume slightly more power when flipping more bits to <code>1</code>. The number of <code>1</code>-bits in a value is its <strong>Hamming Weight (HW)</strong>.</p>
-      <p>Even if the math is airtight, computing Pearson correlation between measured voltage traces and predicted <code>HW(SBox(pt ^ k))</code> causes the true key byte to spike straight out of noisy static!</p>
+      <p>Microchips consume slightly more power when handling values with more <code>1</code>-bits (their <strong>Hamming Weight, HW</strong>) or when more bits flip between consecutive values (their <strong>Hamming Distance, HD</strong>—the more realistic CMOS model; it equals HW when the previous value is a constant like 0).</p>
+      <p>Even if the math is airtight, computing Pearson correlation between measured voltage traces and predicted <code>HW(SBox(pt ^ k))</code> makes the true 6-bit key (0..63) spike out of noisy static. Wrong keys still show partial "ghost peaks" (here up to <code>|r| ≈ 0.64</code>) because their predictions share bits with the true one.</p>
     `,
     rigour: `
-      <p>Under the Hamming-weight leakage model <code>P = α · HW(S(pt ⊕ k)) + ε</code>, Pearson's sample correlation <code>r(k*)</code> converges to <code>1 / √(1 + σ²_ε / (α² Var(HW)))</code> for the true subkey and <code>0</code> for wrong subkeys, breaking byte-oriented ciphers in <code>O(1)</code> traces.</p>
+      <p>Under the Hamming-weight leakage model <code>P = α · HW(S(pt ⊕ k)) + ε</code>, Pearson's sample correlation <code>r(k*)</code> converges to <code>1 / √(1 + σ²_ε / (α² Var(HW)))</code> for the true subkey. Wrong subkeys do <em>not</em> converge to 0: they converge to "ghost" correlations set by how the S-box maps related keys. The number of traces needed to separate the true key grows roughly like <code>1/ρ²</code> in its correlation <code>ρ</code>—so noisier hardware needs quadratically more traces.</p>
     `,
     links: ['bits', 'bayes'],
     sandbox: 'cpa'
@@ -330,12 +331,13 @@ export const CODEX_ARTICLES = {
     tier: 'OPERATIVE',
     title: 'Integral / Zero-Sum Cryptanalysis',
     source: 'PILLAR I · KNUDSEN–WAGNER (2002) · TODO (2015)',
-    summary: 'Saturate every possible input (ALL-set) and XOR all outputs — bijections cancel identically to 0.',
+    summary: 'Saturate some input bits over all their values and XOR the outputs — hunt for output bits that stay balanced (sum 0) after several rounds.',
     intuition: `
-      <p>Instead of tracking pairs (Differential) or bit-parities (Linear), feed ALL 16 possible 4-bit inputs into a cipher and XOR all 16 outputs together. Because every value appears once in a permutation, the sum cancels to <code>0x0</code>!</p>
+      <p>Instead of tracking pairs (Differential) or bit-parities (Linear), take a <strong>set</strong> of inputs where some bits run through every value (saturated) and the rest are fixed, push it through a few rounds, and XOR the outputs. Output bits whose XOR-sum is always 0 ("balanced") reveal structure a random function would not have.</p>
+      <p>Careful: if you saturate a permutation's <em>entire</em> input, every output appears exactly once and the XOR-sum is <code>0</code> for every permutation—that is what OP-18's 4-bit chips show, and it only tells you the chip is a permutation. Real attacks use smaller saturated slices of a much wider cipher.</p>
     `,
     rigour: `
-      <p>For any bijection <code>F : 𝔽₂ⁿ → 𝔽₂ⁿ</code> (<code>n ≥ 2</code>), <code>⨁ F(x) = 0</code>. Todo's Division Property generalizes this balanced invariant to track algebraic degree across multiple rounds.</p>
+      <p>For any bijection <code>F : 𝔽₂ⁿ → 𝔽₂ⁿ</code> (<code>n ≥ 2</code>), <code>⨁_{x ∈ 𝔽₂ⁿ} F(x) = 0</code>—trivially, over the full space. Integral distinguishers instead prove <code>⨁_{x ∈ S} F_r(x)[i] = 0</code> for a saturated subset <code>S</code> and selected output bits <code>i</code> after <code>r</code> rounds (e.g. when the algebraic degree in the saturated bits stays below <code>|S|</code>). Todo's Division Property automates tracking these balanced bits across rounds.</p>
     `,
     links: ['xor', 'linear', 'speck'],
     sandbox: 'linear'
@@ -396,10 +398,10 @@ export const CODEX_ARTICLES = {
     source: 'PILLAR III · REGEV (2005) · NIST ML-KEM',
     summary: 'Adding tiny bounded noise e to modular linear equations powers post-quantum Kyber / ML-KEM.',
     intuition: `
-      <p>Without noise, <code>A·s ≡ b (mod q)</code> falls instantly to Gaussian elimination. Adding tiny error <code>e ∈ {-1, 0, +1}</code> hides <code>s</code> inside a noisy hyperplane cloud—easy to break in 2D (9 error guesses), yet quantum-hard in 768D!</p>
+      <p>Without noise, <code>A·s ≡ b (mod q)</code> falls instantly to Gaussian elimination. Adding tiny error <code>e ∈ {-1, 0, +1}</code> hides <code>s</code> inside a noisy hyperplane cloud—easy to break in 2D (9 error guesses), yet believed hard (even for quantum computers) in the 512–1024 dimensions ML-KEM uses, where the best attacks are lattice reductions rather than noise guessing.</p>
     `,
     rigour: `
-      <p>Regev (2005) proved average-case Search-LWE is as hard as worst-case lattice problems (GapSVP/SIVP), forming the mathematical bedrock of NIST FIPS 203 (ML-KEM / Kyber).</p>
+      <p>Regev (2005) gave a quantum reduction from worst-case lattice problems (GapSVP/SIVP) <em>to</em> average-case Search-LWE: an efficient LWE solver would solve those lattice problems in every instance. This underpins NIST FIPS 203 (ML-KEM / Kyber), whose concrete security is estimated from the cost of lattice-reduction attacks.</p>
     `,
     links: ['lattice', 'mod', 'multiround'],
     sandbox: 'lattice'
@@ -426,9 +428,10 @@ export const CODEX_ARTICLES = {
     tier: 'OPERATIVE',
     title: 'Invalid-Curve ECC Attacks',
     source: 'PILLAR II · BIEHL–MEYER–MÜLLER (2000)',
-    summary: 'Short-Weierstrass addition ignores curve parameter b — letting weak invalid curves leak d mod q.',
+    summary: 'Short-Weierstrass addition and doubling never use curve parameter b — so points of tiny order on invalid curves leak d mod q.',
     intuition: `
-      <p>The slope formula on <code>y² = x³ + ax + b</code> never mentions <code>b</code>! If an ECDH server skips curve membership checks, sending points from weak curves of orders 3, 5, and 7 leaks <code>d mod 3, 5, 7</code> for instant CRT recovery.</p>
+      <p>On <code>y² = x³ + ax + b</code>, adding two points uses slope <code>(y₂ − y₁)/(x₂ − x₁)</code> and doubling uses <code>(3x₁² + a)/(2y₁)</code>—neither mentions <code>b</code>! If an ECDH server skips curve-membership checks, you can send points that live on other curves. OP-24's honest curve (<code>b = 44</code> over 𝔽₁₀₁) has prime order 109, but the invalid curves <code>b' = 13, 77, 49</code> (orders 102, 115, 91) contain points of order 3, 5 and 7, which leak <code>d mod 3, 5, 7</code>.</p>
+      <p>CRT then gives <code>d mod 105</code>—enough only because <code>d &lt; 105</code>. Real attacks gather small-order points until the product of their orders exceeds the real group order.</p>
     `,
     rigour: `
       <p>Mandatory countermeasure: validate <code>y² ≡ x³ + ax + b (mod p)</code> (or use twist-secure Montgomery curves like Curve25519).</p>
@@ -470,7 +473,18 @@ export const CODEX_ARTICLES = {
   }
 };
 
-export const CODEX_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'ecc', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean', 'multiround'];
+Object.assign(CODEX_ARTICLES, ACADEMY_ARTICLES);
+
+export const CAMPAIGN_CONCEPT_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'ecc', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean', 'multiround'];
+export const CODEX_ORDER = [...ACADEMY_ORDER, ...CAMPAIGN_CONCEPT_ORDER, 'beyond'];
+
+function tierClassFor(tier, mastered) {
+  if (mastered) return 'tier-op';
+  if (tier === 'ACADEMY') return 'tier-academy';
+  if (tier === 'FRONTIER') return 'tier-frontier';
+  if (tier === 'OPERATIVE') return 'tier-op';
+  return 'tier-core';
+}
 
 export const CONCEPT_OPS = {
   bits: 'OP-01 Ghost Broadcast',
@@ -500,7 +514,8 @@ export const CONCEPT_OPS = {
   walsh: 'OP-07 Black Vault',
   audit: 'OP-13 Paper Audit',
   lean: 'OP-26 Lean 4 Audit',
-  multiround: 'OP-07 · Research Frontier'
+  multiround: 'OP-07 · Research Frontier',
+  ...ACADEMY_OPS
 };
 
 function firstParagraphHtml(html) {
@@ -632,6 +647,10 @@ export class CodexController {
 
   isConceptMastered(id) {
     const s = this.solvedMap || {};
+    if (ACADEMY_ARTICLES[id]) {
+      if (id === 'beyond') return Boolean(s.lean);
+      return isPrimerComplete(id, this.checkProgress || loadCheckProgress());
+    }
     if (id === 'bits' || id === 'xor') return Boolean(s.xor);
     if (id === 'stream') return Boolean(s.stream);
     if (id === 'mod' || id === 'carries') return Boolean(s.carry);
@@ -662,6 +681,7 @@ export class CodexController {
   close() {
     this.overlay.classList.add('hidden');
     this.audio?.playClick(300, 0.07);
+    this.onClose?.();
   }
 
   render() {
@@ -671,14 +691,23 @@ export class CodexController {
     this.overlay.querySelector('#cxIntuition').classList.toggle('active', this.depth === 'intuition');
     this.overlay.querySelector('#cxRigour').classList.toggle('active', this.depth === 'rigour');
 
-    // Sidebar concept trail
+    this.overlay.querySelector('.codex-modal').classList.toggle('is-graph', this.viewMode === 'graph');
+    this.checkProgress = loadCheckProgress();
+
+    // Sidebar concept trail (grouped: ACADEMY primers → campaign concepts → research path)
     const sb = this.overlay.querySelector('#codexSidebar');
+    const doneCount = ACADEMY_ORDER.filter(id => isPrimerComplete(id, this.checkProgress)).length;
     sb.innerHTML = CODEX_ORDER.map((id, idx) => {
       const a = CODEX_ARTICLES[id];
       const active = id === this.activeId;
       const mastered = this.isConceptMastered(id);
-      const tierCls = mastered ? 'tier-op' : a.tier === 'FRONTIER' ? 'tier-frontier' : a.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
-      return `
+      const tierCls = tierClassFor(a.tier, mastered);
+      const groupHead = idx === 0
+        ? `<div class="cx-nav-group">ACADEMY · START FROM ZERO <span>${doneCount}/${ACADEMY_ORDER.length}</span></div>`
+        : id === CAMPAIGN_CONCEPT_ORDER[0]
+          ? '<div class="cx-nav-group">CAMPAIGN CONCEPTS</div>'
+          : id === 'beyond' ? '<div class="cx-nav-group">AFTER THE GAME</div>' : '';
+      return `${groupHead}
         <button class="cx-nav-item ${active ? 'active' : ''}" data-cx-id="${id}">
           <div class="cx-nav-top">
             <span class="cx-nav-num">${String(idx + 1).padStart(2, '0')}</span>
@@ -725,22 +754,31 @@ export class CodexController {
     pane.innerHTML = `
       <div class="cx-art-meta">
         <span class="source-chip" style="margin:0">${art.source}</span>
-        <span class="cx-tier ${art.tier === 'FRONTIER' ? 'tier-frontier' : 'tier-core'}">${art.tier}</span>
+        <span class="cx-tier ${tierClassFor(art.tier, this.isConceptMastered(art.id))}">${this.isConceptMastered(art.id) ? 'MASTERED ✓' : art.tier}</span>
       </div>
       <h2 class="cx-art-title">${art.title}</h2>
       <p class="cx-art-summary">${art.summary}</p>
+      ${CONCEPT_OPS[art.id] ? `<div class="cx-used-in">USED IN: <span class="cx-op-pill">${CONCEPT_OPS[art.id]}</span></div>` : ''}
 
       <div class="cx-prose">
         ${this.depth === 'intuition' ? art.intuition : art.rigour}
       </div>
 
-      <section class="cx-sandbox-card">
+      ${art.sandbox ? `<section class="cx-sandbox-card">
         <div class="cx-sandbox-head">
           <span>INTERACTIVE PLAYGROUND // LIVE MATH</span>
           <span class="mono-dim">TRY IT YOURSELF</span>
         </div>
         <div id="cxSandboxMount" class="cx-sandbox-body"></div>
-      </section>
+      </section>` : ''}
+
+      ${art.checks && art.checks.length ? `<section class="cx-sandbox-card ac-checks">
+        <div class="cx-sandbox-head">
+          <span>SELF-CHECK // PROVE IT TO YOURSELF</span>
+          <span class="mono-dim" id="acCheckScore"></span>
+        </div>
+        <div class="cx-sandbox-body" id="acCheckMount"></div>
+      </section>` : ''}
 
       <div class="cx-related">
         <span class="mono-dim">CONNECTED CONCEPTS:</span>
@@ -756,10 +794,64 @@ export class CodexController {
       });
     });
 
-    this.renderSandbox(art.sandbox, pane.querySelector('#cxSandboxMount'));
+    if (art.sandbox) this.renderSandbox(art.sandbox, pane.querySelector('#cxSandboxMount'));
+    if (art.checks && art.checks.length) this.renderChecks(art, pane.querySelector('#acCheckMount'));
+  }
+
+  renderChecks(art, mount) {
+    const progress = loadCheckProgress();
+    const draw = () => {
+      const solved = art.checks.filter((_, i) => progress[`${art.id}:${i}`]).length;
+      const score = this.overlay.querySelector('#acCheckScore');
+      if (score) score.textContent = solved === art.checks.length ? `ALL ${solved} CORRECT ✓ CONCEPT MASTERED` : `${solved}/${art.checks.length} CORRECT`;
+      mount.innerHTML = art.checks.map((c, i) => {
+        const ok = progress[`${art.id}:${i}`];
+        return `
+          <div class="ac-check ${ok ? 'is-ok' : ''}" data-ci="${i}">
+            <div class="ac-q"><span class="ac-qn">Q${i + 1}</span> ${c.q}</div>
+            <div class="ac-row">
+              <input class="ac-num ac-ans" data-ans="${i}" placeholder="your answer" ${ok ? 'disabled' : ''} style="width:150px" />
+              ${ok ? '<span class="ac-ok">✓ CORRECT</span>' : `<button class="btn-amber-sm" data-chk="${i}">CHECK</button><button class="btn-ghost-sm" data-why="${i}">SHOW WHY</button>`}
+            </div>
+            <div class="ac-explain ${ok ? '' : 'hidden'}" data-exp="${i}">${c.explain}</div>
+            <div class="ac-fb" data-fb="${i}"></div>
+          </div>`;
+      }).join('');
+      mount.querySelectorAll('[data-chk]').forEach(btn => {
+        const i = Number(btn.dataset.chk);
+        const input = mount.querySelector(`[data-ans="${i}"]`);
+        const run = () => {
+          if (checkAnswer(art.checks[i], input.value)) {
+            progress[`${art.id}:${i}`] = true;
+            saveCheckProgress(progress);
+            this.audio?.playClick(880, 0.1);
+            const wasDone = art.checks.every((_, j) => progress[`${art.id}:${j}`]);
+            if (wasDone) this.audio?.playClick(1175, 0.12);
+            this.render();
+          } else {
+            this.audio?.playClick(180, 0.08);
+            const fb = mount.querySelector(`[data-fb="${i}"]`);
+            fb.textContent = input.value.trim() ? 'Not quite — re-read the example above, try the playground, or press SHOW WHY.' : 'Type an answer first.';
+          }
+        };
+        btn.addEventListener('click', run);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+      });
+      mount.querySelectorAll('[data-why]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          mount.querySelector(`[data-exp="${btn.dataset.why}"]`).classList.remove('hidden');
+          this.audio?.playClick(420, 0.06);
+        });
+      });
+    };
+    draw();
   }
 
   renderSandbox(kind, mount) {
+    if (ACADEMY_SANDBOXES[kind]) {
+      ACADEMY_SANDBOXES[kind](mount, () => this.renderSandbox(kind, mount), this.audio);
+      return;
+    }
     if (kind === 'bits') {
       const v = this.sb.bitsVal;
       const hi = (v >>> 4) & 0xf;
@@ -1264,34 +1356,41 @@ export class CodexController {
 
   renderConstellationGraph(pane) {
     const pos = {
-      bits: [44, 195],
-      xor: [122, 108],
-      mod: [122, 280],
-      stream: [204, 34],
-      modes: [204, 96],
-      rotate: [204, 158],
-      carries: [204, 222],
-      bsgs: [204, 286],
-      rsa: [204, 350],
-      speck: [302, 126],
-      timing: [302, 196],
-      pohlig: [302, 266],
-      hastad: [302, 336],
-      linear: [406, 34],
-      integral: [406, 96],
-      bayes: [406, 158],
-      ecdsa: [406, 226],
-      ecc: [406, 294],
-      bellcore: [406, 360],
-      sattrail: [518, 60],
-      walsh: [518, 128],
-      audit: [518, 196],
-      cpa: [518, 264],
-      lattice: [518, 334],
-      lean: [634, 100],
-      multiround: [634, 184],
-      hnp: [634, 268],
-      lwe: [634, 348]
+      // ACADEMY band (zero-prerequisite primers)
+      whatis: [52, 30], numbers: [52, 80], ascii: [52, 130], python: [52, 180], complexity: [52, 230],
+      probability: [52, 280], differences: [52, 330], stats: [52, 380], vectors: [52, 430],
+      modn: [150, 30], primes: [150, 75], gcd: [150, 120], modinv: [150, 165], modpow: [150, 210],
+      crt: [150, 255], roots: [150, 300], pubkey: [150, 345], curves: [150, 390], signatures: [150, 432],
+      hashes: [246, 432],
+      beyond: [970, 220],
+      bits: [274, 205],
+      xor: [352, 118],
+      mod: [352, 290],
+      stream: [434, 44],
+      modes: [434, 106],
+      rotate: [434, 168],
+      carries: [434, 232],
+      bsgs: [434, 296],
+      rsa: [434, 360],
+      speck: [532, 136],
+      timing: [532, 206],
+      pohlig: [532, 276],
+      hastad: [532, 346],
+      linear: [636, 44],
+      integral: [636, 106],
+      bayes: [636, 168],
+      ecdsa: [636, 236],
+      ecc: [636, 304],
+      bellcore: [636, 370],
+      sattrail: [748, 70],
+      walsh: [748, 138],
+      audit: [748, 206],
+      cpa: [748, 274],
+      lattice: [748, 344],
+      lean: [864, 110],
+      multiround: [864, 194],
+      hnp: [864, 278],
+      lwe: [864, 358]
     };
     const shortLabels = {
       bits: 'Bits & Hex',
@@ -1321,7 +1420,11 @@ export class CodexController {
       sattrail: 'SAT Trail',
       audit: 'Paper Audit',
       lean: 'Lean 4 QED',
-      multiround: '14R Frontier'
+      multiround: '14R Frontier',
+      whatis: 'Start Here', numbers: 'Bin & Hex', ascii: 'ASCII', python: 'Python', complexity: 'Brute Force',
+      probability: 'Probability', differences: 'Differences', stats: 'Correlation', vectors: 'Vectors', modn: 'mod n', primes: 'Primes',
+      gcd: 'GCD', modinv: 'Inverses', modpow: 'Powers mod p', crt: 'CRT', roots: 'Roots', pubkey: 'RSA & DH',
+      curves: 'Curves', signatures: 'Signatures', hashes: 'Hash & MAC', beyond: 'Real Research'
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'modes'], ['xor', 'rotate'],
@@ -1332,7 +1435,19 @@ export class CodexController {
       ['speck', 'linear'], ['speck', 'integral'], ['speck', 'bayes'], ['linear', 'walsh'],
       ['integral', 'sattrail'], ['sattrail', 'walsh'], ['bayes', 'walsh'], ['bayes', 'cpa'],
       ['cpa', 'bellcore'], ['bayes', 'audit'], ['walsh', 'lean'], ['audit', 'lean'],
-      ['walsh', 'multiround'], ['lean', 'multiround'], ['lwe', 'multiround']
+      ['walsh', 'multiround'], ['lean', 'multiround'], ['lwe', 'multiround'],
+      // Academy → campaign bridges
+      ['whatis', 'numbers'], ['whatis', 'complexity'], ['numbers', 'ascii'], ['numbers', 'bits'], ['ascii', 'xor'],
+      ['ascii', 'python'], ['python', 'stream'], ['complexity', 'stream'], ['complexity', 'bsgs'],
+      ['probability', 'stats'], ['probability', 'differences'], ['differences', 'carries'], ['differences', 'speck'], ['differences', 'sattrail'], ['xor', 'differences'], ['probability', 'bayes'], ['probability', 'linear'],
+      ['stats', 'cpa'], ['stats', 'timing'], ['stats', 'audit'], ['vectors', 'lattice'], ['vectors', 'lwe'],
+      ['numbers', 'modn'], ['modn', 'mod'], ['modn', 'primes'], ['primes', 'gcd'], ['gcd', 'modinv'], ['modn', 'modpow'],
+      ['modinv', 'modpow'], ['modpow', 'bsgs'], ['modpow', 'pubkey'], ['primes', 'pubkey'], ['modn', 'crt'],
+      ['crt', 'pohlig'], ['crt', 'hastad'], ['crt', 'bellcore'], ['gcd', 'bellcore'], ['roots', 'rsa'], ['roots', 'hastad'],
+      ['pubkey', 'rsa'], ['pubkey', 'hastad'], ['modinv', 'curves'], ['curves', 'signatures'], ['curves', 'ecc'],
+      ['modinv', 'signatures'], ['signatures', 'ecdsa'], ['signatures', 'hnp'],
+      ['hashes', 'modes'], ['hashes', 'timing'], ['signatures', 'hashes'],
+      ['multiround', 'beyond'], ['lean', 'beyond'], ['hnp', 'beyond'], ['lwe', 'beyond']
     ];
 
     const linesSvg = edges.map(([a, b]) => {
@@ -1345,14 +1460,16 @@ export class CodexController {
       const [x, y] = pos[id];
       const art = CODEX_ARTICLES[id];
       const mastered = this.isConceptMastered(id);
-      const col = mastered ? '#10B981' : art.tier === 'FRONTIER' ? '#FFB020' : '#00F0FF';
+      const col = mastered ? '#10B981' : art.tier === 'ACADEMY' ? '#A78BFA' : art.tier === 'FRONTIER' ? '#FFB020' : '#00F0FF';
       const label = shortLabels[id] || art.title;
+      const small = art.tier === 'ACADEMY';
+      const r = small ? 12 : 18;
       return `
         <g class="cx-graph-node" data-gnode="${id}" tabindex="0" role="button" aria-label="${art.title}: ${art.summary}" style="cursor:pointer;">
-          <circle class="cx-node-halo" cx="${x}" cy="${y}" r="25" fill="none" stroke="${col}" stroke-width="1.6" stroke-dasharray="4 3" opacity="0" />
-          <circle class="cx-node-ring" cx="${x}" cy="${y}" r="18" fill="rgba(7,15,28,0.92)" stroke="${col}" stroke-width="2.2"/>
-          <circle class="cx-node-core" cx="${x}" cy="${y}" r="5" fill="${col}"/>
-          <text x="${x}" y="${y + 32}" text-anchor="middle" fill="${col}" font-size="11" font-family="monospace" font-weight="700">${label}</text>
+          <circle class="cx-node-halo" cx="${x}" cy="${y}" r="${r + 7}" fill="none" stroke="${col}" stroke-width="1.6" stroke-dasharray="4 3" opacity="0" />
+          <circle class="cx-node-ring" cx="${x}" cy="${y}" r="${r}" fill="rgba(7,15,28,0.92)" stroke="${col}" stroke-width="2.2"/>
+          <circle class="cx-node-core" cx="${x}" cy="${y}" r="${small ? 3.5 : 5}" fill="${col}"/>
+          <text x="${x}" y="${y + (small ? 23 : 32)}" text-anchor="middle" fill="${col}" font-size="${small ? 10 : 11}" font-family="monospace" font-weight="700">${label}</text>
         </g>
       `;
     }).join('');
@@ -1372,9 +1489,9 @@ export class CodexController {
         <span class="mono-dim">HOVER ANY STAR TO LEARN QUICKLY · CLICK TO OPEN PLAYGROUND</span>
       </div>
       <h2 class="cx-art-title">From Light Switches to 14-Round Walsh Cryptanalysis</h2>
-      <p class="cx-art-summary">Hover a node to inspect its core math, prerequisites, and campaign ops (${this.depth === 'intuition' ? 'INTUITION' : 'RIGOUR'} mode). Mastered stars glow emerald; amber marks frontier research.</p>
+      <p class="cx-art-summary">Hover a node to inspect its core math, prerequisites, and campaign ops (${this.depth === 'intuition' ? 'INTUITION' : 'RIGOUR'} mode). Violet = Academy primers (start here, no maths needed). Cyan = campaign concepts. Amber = research frontier. Emerald = mastered.</p>
       <div class="cx-sandbox-card cx-constellation-stage" id="cxConstellationStage">
-        <svg id="cxConstellationSvg" viewBox="0 0 705 408" width="100%" class="cx-constellation-svg">
+        <svg id="cxConstellationSvg" viewBox="0 0 1020 462" width="100%" class="cx-constellation-svg">
           ${linesSvg}
           ${nodesSvg}
         </svg>
@@ -1402,7 +1519,7 @@ export class CodexController {
     const renderBar = id => {
       const art = CODEX_ARTICLES[id] || CODEX_ARTICLES[this.activeId];
       const mastered = this.isConceptMastered(art.id);
-      const tierCls = mastered ? 'tier-op' : art.tier === 'FRONTIER' ? 'tier-frontier' : art.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
+      const tierCls = tierClassFor(art.tier, mastered);
       const opLabel = CONCEPT_OPS[art.id] || 'Codex Concept';
       const prereqs = prereqMap[art.id] || [];
       const unlocks = nextMap[art.id] || [];
@@ -1451,7 +1568,7 @@ export class CodexController {
       const art = CODEX_ARTICLES[id];
       if (!art || !nodeEl) return;
       const mastered = this.isConceptMastered(id);
-      const tierCls = mastered ? 'tier-op' : art.tier === 'FRONTIER' ? 'tier-frontier' : art.tier === 'OPERATIVE' ? 'tier-op' : 'tier-core';
+      const tierCls = tierClassFor(art.tier, mastered);
       const opLabel = CONCEPT_OPS[id] || 'Codex Concept';
       const prereqs = (prereqMap[id] || []).map(c => shortLabels[c] || c);
       const unlocks = (nextMap[id] || []).map(c => shortLabels[c] || c);

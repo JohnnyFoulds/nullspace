@@ -601,7 +601,7 @@ export function buildBellcoreFaultProblem() {
 // ============================================================================
 /**
  * Measures true 2-round Speck32/64 transition probabilities for Δ0 = (0x0040, 0x0000)
- * across 4,096 real pairs to audit a rival preprint that falsely claims Pr(Δx2 == 0x0100) = 1.000
+ * across 2,048 real pairs (default) to audit a rival preprint that falsely claims Pr(Δx2 == 0x8100) = 1.000
  * (forgetting that bit-8 addition in Round 2 triggers carries into bit 9+ half the time!).
  */
 export function auditSpeck2Preprint(sampleCount = 2048, seed = 79500) {
@@ -756,9 +756,9 @@ export function buildEcdsaNonceReuseProblem() {
 // OP-18: INTEGRAL / ZERO-SUM CRYPTANALYSIS (KNUDSEN-WAGNER / TODO)
 // ============================================================================
 /**
- * Generates 4 suspected hardware chips (2 reduced-round bijective SPN chips whose
- * 16-input ALL-set XOR-sum collapses identically to 0x0, and 2 noisy/full chips
- * whose XOR-sum is non-zero).
+ * Generates 4 suspected hardware chips on 4-bit words: 2 bijective chips (A, C) whose XOR-sum over
+ * all 16 inputs is 0x0 (true of ANY permutation over its full input set), and 2 non-bijective
+ * chips (B, D) that repeat outputs and so have a non-zero XOR-sum.
  */
 export function buildIntegralZeroProblem() {
   const sbox = LINEAR_SBOX; // 4-bit bijection: XOR of all 16 outputs == 0!
@@ -820,7 +820,7 @@ export function buildPohligHellmanProblem() {
 /**
  * Real RSA broadcast with e = 3 across 3 distinct pairwise-coprime moduli N1, N2, N3
  * (all primes ≡ 2 mod 3 so gcd(3, phi(Ni)) == 1!).
- * Secret dispatch M = 1337 satisfies M^3 = 2,390,007,053 < N1 * N2 * N3 = 35.5B.
+ * Secret dispatch M = 1337 satisfies M^3 = 2,389,979,753 < N1 * N2 * N3 = 35,509,620,997.
  */
 export function buildHastadRsaProblem() {
   const e = 3;
@@ -953,12 +953,12 @@ export function lllReduce(inputBasis, delta = 0.75) {
 
 /**
  * Builds a real Biased-Nonce ECDSA Hidden Number Problem (HNP) instance over prime order n = 10007.
- * 3 signatures have top bits leaked (0 < k_i < B = 128).
- * Constructs the real 5x5 Boneh-Venkatesan / Kannan HNP basis so LLL recovers private key d!
+ * 4 signatures use small nonces 0 < k_i < B = 64 (n ~ 2^13.3, so ~7.3 top bits are always zero).
+ * Constructs the real 6x6 Boneh-Venkatesan / Kannan HNP basis so LLL recovers private key d!
  */
 export function buildBiasedNonceHnpProblem() {
   const n = 10007;
-  const B = 64; // Top 8 bits of 14-bit nonce leaked -> 0 < k_i < 64!
+  const B = 64; // nonces fill only the low 6 bits -> 0 < k_i < 64
   const privKeyD = 6137;
   // 4 distinct biased nonces strictly < 64
   const nonces = [19, 43, 11, 52];
@@ -1037,16 +1037,19 @@ export function ecPointOrder(P, a, p, maxOrd = 150) {
 }
 
 /**
- * Real Elliptic Curve E: y^2 = x^3 + 2x + 3 (mod 101).
- * Notice ecAdd/ecMul NEVER check b = 3!
- * We automatically discover 3 real invalid-curve points on y^2 = x^3 + 2x + b' (mod 101)
- * with exact small prime orders q in {3, 5, 7}, letting CRT recover secret d = 79 (mod 105)!
+ * Real Elliptic Curve E: y^2 = x^3 + 2x + 44 (mod 101), which has PRIME order #E = 109
+ * (so the honest curve offers no small subgroups to Pohlig-Hellman).
+ * Notice ecAdd/ecMul never use b!
+ * We automatically discover 3 real invalid-curve POINTS of small prime order q in {3, 5, 7}
+ * on curves y^2 = x^3 + 2x + b' (mod 101) with b' = 13, 77, 49 (curve orders 102, 115, 91).
+ * CRT then gives d mod 105 = 3 * 5 * 7. That pins d down only because d = 79 < 105; a real attack
+ * keeps collecting small-order points until the product of the q_i exceeds the group order (109).
  */
 export function buildInvalidCurveProblem() {
   const p = 101;
   const a = 2;
-  const bReal = 3;
-  const secretD = 79; // 0 <= d < 105 = 3 * 5 * 7
+  const bReal = 44;
+  const secretD = 79; // 0 <= d < 105 = 3 * 5 * 7 (< #E = 109)
   const targetOrders = [3, 5, 7];
   const probes = [];
 

@@ -1498,7 +1498,7 @@ export class VaultScene3D {
   // ===========================================================================
   buildEccAssembly() {
     const group = new THREE.Group();
-    // Main curve torus E: y^2 = x^3 + 2x + 3 (mod 101)
+    // Main curve torus E: y^2 = x^3 + 2x + 44 (mod 101), prime order 109
     this.eccMain = new THREE.Mesh(
       new THREE.TorusGeometry(1.75, 0.04, 12, 72),
       new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending })
@@ -1527,7 +1527,7 @@ export class VaultScene3D {
       this.eccOrbits.push({ ring, lbl, ord: sp.ord, locked: false });
     });
 
-    this.eccPlaque = createHologramPlaque('ECDH y²=x³+2x+3 (mod 101) · NO CHECK', '#00F0FF', 2.6);
+    this.eccPlaque = createHologramPlaque('ECDH y²=x³+2x+44 (mod 101) · NO CHECK', '#00F0FF', 2.6);
     this.eccPlaque.position.set(0, -1.78, 0);
     group.add(this.eccPlaque);
     return group;

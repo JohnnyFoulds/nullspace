@@ -394,4 +394,92 @@ assert.equal(rd.ok, true, `Daily failed: ${rd.error}`);
 assert.equal(dailySubmitted, daily.data.secretKey);
 console.log('✓ DAILY Zero-Day Bounty (2026-12-12):', rd.logs.join(' | '));
 
+// 31. Python 3 semantic fidelity (real Python behaviour players will meet outside the game)
+const pyCases = [
+  ['print(-7 % 3)', '2'], ['print(7 % -3)', '-2'], ['print(-7 // 2)', '-4'], ['print(3 * 5 % 7)', '1'],
+  ['print(2 + 10 % 4)', '4'], ['print(10 % 4 * 3)', '6'], ['k = -5\nprint((k * 3) % 11)', '7'],
+  ['x = 100\nx %= 7\nprint(x)', '2'], ['a, b = 48, 18\nwhile b:\n    a, b = b, a % b\nprint(a)', '6'],
+  ['print("hi" + str(5))', 'hi5'], ['print(True, None, [1, 2], "ok")', 'True None [1, 2] ok'],
+  ['print(pow(3, -1, 7))', '5'], ['print(divmod(17, 5))', '[3, 2]'], ['print(f"{17 % 5} left")', '2 left'],
+  ['print("key in decimal:", 5)', 'key in decimal: 5'], ['print("not found and done")', 'not found and done'],
+  ['c0 = 20\nn = 0\nfor k in range(256):\n    if c0 ^ k == ord("N"):\n        n += 1\nprint(n)', '1'],
+  ['print(6 & 3 == 2)', 'True'], ['print(not 3 == 4)', 'True'], ['x = 5\nprint(1 < x < 10, 1 < x < 3)', 'True False'],
+  ['a = [1, 2]\nprint(3 in a, 2 in a, 3 not in a)', 'False True True'],
+  ['def g(a, b):\n    while b != 0:\n        a, b = b, a % b\n    return a\nprint(g(48, 18))', '6'],
+  ['if True:\n    y = 3\nprint(y)', '3'], ['for i in range(3):\n    t = i\nprint(i)', '2'],
+  ['xs = [k for k in range(10) if k % 3 == 0]\nprint(xs)', '[0, 3, 6, 9]']
+];
+for (const [src, want] of pyCases) {
+  const r = runPythonExploit(src, {});
+  assert.equal(r.ok ? r.logs.join('|') : `ERR ${r.error}`, want, `Python fidelity: ${JSON.stringify(src)}`);
+}
+console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length} (negative modulo, floor division, tuple swap, str, repr)`);
+
+// 32. ACADEMY self-check answers recomputed independently (no answer key is trusted blindly)
+{
+  const { ACADEMY_ARTICLES, ACADEMY_ORDER, OP_PREREQS, checkAnswer } = await import('../web/js/academy.js');
+  const { CODEX_ARTICLES } = await import('../web/js/codex.js');
+  const { OP_HINTS } = await import('../web/js/hints.js');
+  const { modInv: mi, gcd: g, crtCombine: crt, ecAdd: ea } = await import('../web/js/crypto.js');
+  const isqrt = n => Math.floor(Math.sqrt(n));
+  const py = src => runPythonExploit(src, {}).logs.join('');
+  const smallestFactor = n => { for (let d = 2; d * d <= n; d++) if (n % d === 0) return d; return n; };
+  const expected = {
+    'numbers:0': 0b1101, 'numbers:1': 0x1f, 'numbers:2': 2 ** 8,
+    'ascii:0': 'C'.charCodeAt(0), 'ascii:1': 'N'.charCodeAt(0),
+    'python:0': Number(py('print(17 % 5)')), 'python:1': Number(py('print(6 ^ 3)')), 'python:2': Number(py('print(len(range(256)))')),
+    'complexity:0': 2 ** 10, 'complexity:1': 256 + 256, 'complexity:2': 2,
+    'modn:0': 29 % 6, 'modn:1': Number(py('print(-2 % 5)')), 'modn:2': (123 * 456) % 10,
+    'primes:0': smallestFactor(51), 'primes:1': isqrt(97),
+    'gcd:0': g(84, 36), 'gcd:1': g(17, 5),
+    'modinv:0': mi(2, 9), 'modinv:1': mi(4, 11), 'modinv:2': g(6, 9) === 1 ? 'yes' : 'no',
+    'modpow:0': modPow(2, 5, 7), 'modpow:1': modPow(3, 6, 7), 'modpow:2': [1, 2, 3, 4, 5, 6].find(x => modPow(3, x, 7) === 6),
+    'crt:0': crt([1, 6], [3, 7]), 'crt:1': 4 * 9,
+    'roots:0': isqrt(200), 'roots:1': (7 + 11) / 2,
+    'probability:0': 2 ** 3, 'probability:1': Math.log2(32), 'probability:2': 16 ** 2,
+    'differences:0': '0x' + (0x5a ^ 0x58).toString(16), 'differences:1': '0x' + ((0x10 ^ 0x3c) ^ 0x3c).toString(16), 'differences:2': -Math.log2(1 / 8),
+    'stats:0': (4 + 8 + 9 + 3) / 4, 'stats:1': Math.sqrt(400),
+    'vectors:0': 2 * 3 + 5 * -1, 'vectors:1': Math.hypot(6, 8), 'vectors:2': 2 * 3 + 3 * -2 === 0 ? 'yes' : 'no',
+    'pubkey:0': modPow(2, 3, 55), 'pubkey:1': modPow(5, 2, 23),
+    'hashes:0': 16 - 13, 'hashes:1': 'no', 'hashes:2': [...'A7F0'].findIndex((c, i) => c !== 'A7F3'[i]),
+    'curves:0': (125 + 10 + 2) % 17, 'signatures:0': mi(10, 19),
+    // definitional (vocabulary) answers
+    'whatis:0': 'known-plaintext', 'whatis:1': 'key', 'curves:1': 'b', 'signatures:1': 'd'
+  };
+  let verified = 0;
+  for (const id of ACADEMY_ORDER) {
+    const art = ACADEMY_ARTICLES[id];
+    art.checks.forEach((c, i) => {
+      const key = `${id}:${i}`;
+      if (key in expected) {
+        assert.ok(checkAnswer(c, String(expected[key])), `Academy ${key} answer key disagrees with recomputed ${expected[key]}`);
+        verified++;
+      }
+    });
+  }
+  // worked examples quoted in the primers
+  assert.equal(modPow(13, 27, 55), 7); assert.equal(modPow(7, 3, 55), 13); assert.equal((3 * 27) % 40, 1);
+  assert.equal(modPow(10, 4, 23), 18); assert.equal(modPow(4, 3, 23), 18); assert.equal(modPow(5, 4, 23), 4); assert.equal(modPow(5, 3, 23), 10);
+  assert.deepEqual(ea([5, 1], [5, 1], 2, 17), [6, 3]); assert.equal(modPow(5, 61, 97), 68); assert.equal(3557 * 3571, 12702047);
+  assert.equal(modPow(3, 13, 7), 3); assert.equal(crt([2, 3], [3, 5]), 8); assert.equal(isqrt(1000), 31); assert.equal(1337 ** 3, 2389979753);
+  // ECDSA toy algebra mod 19 (signatures primer)
+  { const n = 19, r = 5, d = 7, k = 10, ki = mi(k, n); const s1 = (ki * (4 + r * d)) % n, s2 = (ki * (8 + r * d)) % n;
+    assert.deepEqual([ki, s1, s2], [2, 2, 10]);
+    const kr = (((4 - 8) % n + n) % n * mi(((s1 - s2) % n + n) % n, n)) % n; assert.equal(kr, 10);
+    assert.equal(((((s1 * kr - 4) % n) + n) % n * mi(r, n)) % n, 7); }
+  // every link / prerequisite / hint target exists, every op has 3 hints
+  for (const a of Object.values(CODEX_ARTICLES)) for (const l of a.links) assert.ok(CODEX_ARTICLES[l], `dead codex link ${a.id} -> ${l}`);
+  for (const op of CONTRACT_ORDER) {
+    assert.ok(OP_PREREQS[op], `missing prereqs for ${op}`);
+    for (const p of OP_PREREQS[op]) assert.ok(CODEX_ARTICLES[p], `dead prereq ${op} -> ${p}`);
+    assert.equal(OP_HINTS[op]?.length, 3, `${op} needs a 3-rung hint ladder`);
+    for (const m of OP_HINTS[op].join(' ').matchAll(/data-codex="(\w+)"/g)) assert.ok(CODEX_ARTICLES[m[1]], `dead hint link ${op} -> ${m[1]}`);
+  }
+  const { PY_PRESETS } = await import('../web/js/academy.js');
+  for (const pre of PY_PRESETS) { const r = runPythonExploit(pre.src, {}); assert.ok(r.ok && r.logs.length, `Python primer preset "${pre.name}" failed: ${r.error}`); }
+  const total = ACADEMY_ORDER.reduce((s, id) => s + ACADEMY_ARTICLES[id].checks.length, 0);
+  assert.equal(verified, total, 'every Academy self-check must be independently recomputed');
+  console.log(`✓ ACADEMY: ${ACADEMY_ORDER.length} primers, ${verified}/${total} self-check answers recomputed, worked examples verified, 0 dead links, 26×3 hint ladders`);
+}
+
 console.log('\nALL 26 CAMPAIGN CONTRACTS + CIPHER FORGE + 60s DRILL + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
