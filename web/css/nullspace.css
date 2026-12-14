@@ -2421,3 +2421,15 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
 }
 .coach-toast { border-color: rgba(167, 139, 250, 0.7) !important; }
 .coach-toast .bt-kicker { color: #c4b5fd !important; }
+
+/* Phone: let the control row wrap instead of pushing MIX off-screen; RIG/POCKET preview is a desktop-only tool */
+@media (max-width: 720px) {
+  .top-controls { flex-wrap: wrap; flex-shrink: 1; min-width: 0; gap: 6px; row-gap: 6px; }
+  .top-controls .segmented[title*="responsive"] { display: none; }
+  .top-controls .btn-codex, .top-controls .btn-ghost-sm, .top-controls .btn-synth { padding: 5px 7px; font-size: 10px; }
+  .guided-strip .guided-next { min-width: 100%; order: 3; }
+}
+@media (max-width: 720px) {
+  #hudTelemetry { display: none; }
+  .cx-nav-group { flex-direction: column; justify-content: center; gap: 2px; min-width: 104px; flex-shrink: 0; white-space: normal; }
+}
