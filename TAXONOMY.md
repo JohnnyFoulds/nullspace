@@ -1,6 +1,6 @@
 # NULLSPACE — Cryptanalysis Taxonomy, Ontology & Master Curriculum
 
-A formal 4-dimensional game taxonomy designed to scale NULLSPACE cleanly from **26 playable operations** to **40+ operations** while guiding any player from **zero mathematical prerequisites** to **real IACR ePrint research**.
+A formal 4-dimensional game taxonomy designed to scale NULLSPACE cleanly from **29 playable operations** to **40+ operations** while guiding any player from **zero mathematical prerequisites** to **real IACR ePrint research**.
 
 ---
 
@@ -37,9 +37,9 @@ Every single operation awards up to **3 independent Mastery Stars**:
 
 ---
 
-## Dimension 4: Master 26-Operation Live Curriculum Map
+## Dimension 4: Master 29-Operation Live Curriculum Map
 
-### Implemented & Verified Live (`OP-01` → `OP-26` + `DAILY` + `CIPHER FORGE` + `60s DRILL`)
+### Implemented & Verified Live (`OP-01` → `OP-29` + `DAILY` + `CIPHER FORGE` + `DUEL MODE` + `60s DRILL`)
 
 | Op | Name | Pillar | Tier | Prerequisites | Core Technique |
 | :--- | :--- | :--- | :---: | :--- | :--- |
@@ -50,15 +50,18 @@ Every single operation awards up to **3 independent Mastery Stars**:
 | **OP-14** | ECB Ghost | `SYMMETRIC` | T1 | `OP-01` | Electronic Codebook duplicate-block structural leakage |
 | **OP-15** | CBC Oracle | `SYMMETRIC` | T2 | `OP-14` | Vaudenay (2002) PKCS#7 CBC Padding Oracle byte recovery |
 | **OP-05** | Noisy Trail | `SYMMETRIC` | T2 | `OP-04` | Real 2-round Speck32/64 differential key skyline |
+| **OP-27** | Meet in the Middle | `SYMMETRIC` | T2 | `OP-15` | Double NANO16 Meet-in-the-Middle (`2·2¹²` + Pair-2 filter) |
 | **OP-08** | Linear Echo | `SYMMETRIC` | T2 | `OP-04` | Matsui (1993) Linear Approximation Table (LAT) & key parity |
 | **OP-11** | Orbit Collision | `PUBLIC_KEY` | T2 | `OP-03` | Shanks (1971) Baby-Step Giant-Step Discrete Log (`O(√p)`) |
 | **OP-16** | Close Primes | `PUBLIC_KEY` | T2 | `OP-03` | Fermat Factorization on close RSA primes (`a² - b² = N`) |
+| **OP-28** | Wiener's Fraction | `PUBLIC_KEY` | T3 | `OP-16` | Wiener (1990) small-`d` RSA continued-fraction convergents |
 | **OP-17** | Nonce Reuse | `PUBLIC_KEY` | T2 | `OP-11` | ECDSA repeated-nonce catastrophe (`k`, private key `d`) |
 | **OP-21** | Timing Leak | `HARDWARE_RESEARCH` | T2 | `OP-15` | Kocher (1996) early-exit MAC timing side-channel (`+22 µs`) |
 | **OP-18** | Integral Zero | `SYMMETRIC` | T3 | `OP-05`, `OP-08` | Knudsen–Wagner / Todo Integral (ALL-set zero-sum) distinguisher |
 | **OP-06** | Bayes Mirror | `SYMMETRIC` | T3 | `OP-05` | Real 4-round Speck32/64 half-transparent Bayes LLR distinguisher |
 | **OP-19** | Smooth Orbit | `PUBLIC_KEY` | T3 | `OP-11` | Pohlig–Hellman smooth-order subgroup reduction + CRT (`p = 211`) |
 | **OP-20** | Hastad Broadcast | `PUBLIC_KEY` | T3 | `OP-16` | Håstad (1988) `e = 3` RSA broadcast + CRT integer cube root |
+| **OP-29** | Million Message Oracle | `PUBLIC_KEY` | T3 | `OP-20`, `OP-15` | Bleichenbacher (1998) PKCS#1 v1.5 RSA padding oracle interval vise |
 | **OP-24** | Invalid Curve | `PUBLIC_KEY` | T3 | `OP-19`, `OP-17` | Biehl–Meyer–Müller invalid-curve ECC confinement over `𝔽_101` + CRT |
 | **OP-09** | Power Pulse | `HARDWARE_RESEARCH` | T3 | `OP-21`, `OP-06` | CHES Correlation Power Analysis (Hamming Weight + Pearson `r`) |
 | **OP-12** | Fault Line | `HARDWARE_RESEARCH` | T3 | `OP-16` | Bellcore (1997) CRT-RSA single-glitch prime cleavage (`gcd`) |

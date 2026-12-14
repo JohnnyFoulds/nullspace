@@ -4,7 +4,7 @@ Goal: someone who has forgotten high-school maths can walk in, and with effort a
 
 ## How a beginner moves through the game
 
-1. **ACADEMY** (violet button, top bar) opens the next primer you haven't finished. Each of the 24 primers has:
+1. **ACADEMY** (violet button, top bar) opens the next primer you haven't finished. Each of the 25 primers has:
    - an **INTUITION** view that starts from something you already know (place value, clocks, coin flips, arrows) with worked numbers,
    - a **RIGOUR** view with the precise definitions and theorems,
    - a live **playground**,
@@ -25,7 +25,8 @@ Goal: someone who has forgotten high-school maths can walk in, and with effort a
 | 04 | Counting Guesses: Brute Force & 2ⁿ | OP-02, OP-07, OP-11 |
 | 05 | Remainders & Clock Arithmetic (mod n) | OP-03, OP-11, OP-22 |
 | 06 | Primes & Factoring | OP-12, OP-16 |
-| 07 | GCD & Euclid's Algorithm | OP-12 |
+| 07 | GCD & Euclid's Algorithm | OP-12, OP-28 |
+| 08 | Continued Fractions: Best Approximations (Euclid's quotients, convergents, Legendre's theorem) | OP-28 |
 | 08 | Modular Inverses | OP-17, OP-23 |
 | 09 | Powers on a Clock & One-Way Functions | OP-11, OP-19 |
 | 10 | Chinese Remainder Theorem | OP-12, OP-19, OP-20, OP-24 |
@@ -43,13 +44,13 @@ Goal: someone who has forgotten high-school maths can walk in, and with effort a
 | 22 | How ECDSA Signatures Work | OP-17, OP-23 |
 | 23 | Hashes, MACs & Padding | OP-15, OP-21 |
 
-The campaign concepts (28 Codex articles) and 26 operations then follow the order in `CONTRACT_ORDER` (see `TAXONOMY.md`).
+The campaign concepts (31 Codex articles) and 29 operations then follow the order in `CONTRACT_ORDER` (see `TAXONOMY.md`).
 
 ## Verification
 
-`make test` recomputes every self-check answer independently, re-checks every worked example quoted in the primers (RSA 55/3/27, DH 23/5, the curve y² = x³ + 2x + 2 mod 17, the ECDSA mod-19 nonce-reuse algebra, the mod-7 Pohlig–Hellman toy, the 2×2 inverse mod 97 with and without noise, the [5, 3, 2, 4] butterfly, the z-score and false-alarm numbers, …), runs every Python primer preset, checks 25 Python-fidelity cases, and fails on any dead Codex link, missing prerequisite or missing hint rung.
+`make test` recomputes every self-check answer independently (65/65), re-checks every worked example quoted in the primers (RSA 55/3/27, DH 23/5, the curve y² = x³ + 2x + 2 mod 17, the ECDSA mod-19 nonce-reuse algebra, the mod-7 Pohlig–Hellman toy, the 2×2 inverse mod 97 with and without noise, the [5, 3, 2, 4] butterfly, the 43/19 continued fraction, the z-score and false-alarm numbers, …), runs every Python primer preset, checks 25 Python-fidelity cases, verifies Duel Mode receipts, and fails on any dead Codex link, missing prerequisite or missing hint rung.
 
 ## Known limits / next steps
 
-- The in-browser Python runner uses JavaScript numbers: integers above 2⁵³ are not exact. Real-size RSA/ECC needs CPython or SageMath (the Beyond article says so); a lazy-loaded full Python runtime is on the backlog.
-- Groups & subgroups, 2×2 matrices mod q, the Walsh–Hadamard transform and hypothesis testing now have primers (11, 16, 17, 19). Candidates still missing: polynomial rings (for ML-KEM), finite fields GF(2ⁿ) (for AES).
+- The default **FAST** Python runner uses JavaScript numbers (exact to 2⁵³) for instant offline startup; clicking **`ENGINE: FAST` → `ENGINE: CPYTHON`** lazily loads full CPython 3.13 (Pyodide) with arbitrary-precision integers and the full standard library.
+- Candidates still missing for future primers: polynomial rings (for ML-KEM), finite fields GF(2ⁿ) (for AES).

@@ -27,6 +27,10 @@ import {
   lllReduce,
   ecMul,
   verifyPaper2Theorems,
+  nanoEncrypt,
+  mitmAttack,
+  bbFindNextS,
+  bbNarrow,
   hex2,
   hex4,
   bin8
@@ -63,7 +67,7 @@ function getEffectiveMode(id) {
 }
 
 function loadSavedClearance() {
-  const base = { xor: false, stream: false, carry: false, ecb: false, speck: false, cbc: false, trail: false, linear: false, bsgs: false, fermat: false, ecdsa: false, timing: false, integral: false, bayes: false, pohlig: false, hastad: false, ecc: false, cpa: false, bellcore: false, lattice: false, lwe: false, hnp: false, sattrail: false, walsh: false, audit: false, lean: false, daily: false };
+  const base = { xor: false, stream: false, carry: false, ecb: false, speck: false, cbc: false, trail: false, mitm: false, linear: false, bsgs: false, fermat: false, wiener: false, ecdsa: false, timing: false, integral: false, bayes: false, pohlig: false, hastad: false, bleich: false, ecc: false, cpa: false, bellcore: false, lattice: false, lwe: false, hnp: false, sattrail: false, walsh: false, audit: false, lean: false, daily: false };
   try {
     const raw = localStorage.getItem('nullspace_solved_v3');
     if (raw) return { ...base, ...JSON.parse(raw) };
@@ -107,7 +111,10 @@ function createFreshOpStates() {
     sattrail: { scanned: false, selectedBit: 0 },
     lean: { proven: [false, false, false], activeIdx: 0 },
     bellcore: { traced: false, cleaved: false, guessP: '' },
-    audit: { ranAudit: false }
+    audit: { ranAudit: false },
+    mitm: { stage: 0, candidates: [], shortlist: [], guessK1: '', guessK2: '' },
+    wiener: { expanded: false, pickedIdx: null, guessD: '', guessP: '' },
+    bleich: { M: null, s: null, rounds: 0, queries: 0, lastStep: '—', guessMsg: '' }
   };
 }
 
@@ -209,7 +216,7 @@ function resetAllProgress() {
   FORGED_CONTRACT = null;
   switchContract('xor');
   logTerminal([
-    '> [SYSTEM WIPE COMPLETE] All 26 operations, stars, and scores reset to 0/26.',
+    '> [SYSTEM WIPE COMPLETE] All 29 operations, stars, and scores reset to 0/29.',
     '> Fresh operative run initialized at OP-01 // GHOST BROADCAST.'
   ], true);
 }
@@ -591,6 +598,14 @@ function getCurrentClarity() {
   if (mode === 'ecc') return 0.16 + (appState.ecc.rems.filter(v => v !== null).length / 3) * 0.78;
   if (mode === 'sattrail') return appState.sattrail.scanned ? 0.86 : 0.18;
   if (mode === 'lean') return 0.16 + (appState.lean.proven.filter(Boolean).length / 3) * 0.82;
+  if (mode === 'mitm') return 0.15 + (appState.mitm.stage / 3) * 0.72;
+  if (mode === 'wiener') return appState.wiener.expanded ? 0.62 : 0.18;
+  if (mode === 'bleich') {
+    const M = appState.bleich.M;
+    if (!M) return 0.15;
+    const w = M[0][1] - M[0][0] + 1;
+    return w <= 1 ? 0.94 : Math.max(0.2, 1 - Math.log2(w) / 32);
+  }
   return 0;
 }
 
@@ -695,6 +710,14 @@ function syncVisuals() {
     scene3d.updateSatTrailVisuals(c.data.trails, appState.sattrail.scanned, appState.sattrail.selectedBit, breached);
   } else if (mode === 'lean') {
     scene3d.updateLeanVisuals(appState.lean.proven, breached);
+  } else if (mode === 'mitm') {
+    scene3d.updateMitmVisuals(appState.mitm.stage, appState.mitm.candidates.length, breached);
+  } else if (mode === 'wiener') {
+    scene3d.updateWienerVisuals(appState.wiener.expanded || breached, appState.wiener.pickedIdx, c.data.hitIdx, breached);
+  } else if (mode === 'bleich') {
+    const M = appState.bleich.M;
+    const w = breached ? 1 : (M ? M[0][1] - M[0][0] + 1 : c.data.B);
+    scene3d.updateBleichVisuals(w, c.data.B, appState.bleich.rounds, appState.bleich.queries, breached);
   }
 
   // Show gentle First-Play Guide only on OP-01 before dismissed or breached
@@ -1045,7 +1068,7 @@ function renderProbeDock() {
           <button class="btn-ghost-sm" id="btnTrail48">SWEEP 48</button>
           <label class="mono-dim" style="display:flex;align-items:center;gap:4px;">TOWER #<input id="inpTrailIdx" type="number" min="0" max="31" value="${sel !== null ? sel : ''}" placeholder="0-31" class="deduce-input" style="width:62px;"/></label>
         </div>
-        <button class="btn-primary-sm" id="btnTrailLock">${breached ? 'NEXT: LINEAR LAT ▸' : '2. LOCK TOWER'}</button>
+        <button class="btn-primary-sm" id="btnTrailLock">${breached ? 'NEXT: OP-27 MITM ▸' : '2. LOCK TOWER'}</button>
       </div>
     `;
     $('btnTrail16').addEventListener('click', () => fireTrailBatch(16));
@@ -1055,7 +1078,7 @@ function renderProbeDock() {
       if (v >= 0 && v <= 31) { appState.trail.selectedIdx = v; renderAll(); }
     });
     $('btnTrailLock').addEventListener('click', () => {
-      if (breached) { switchContract(nextId || 'linear'); return; }
+      if (breached) { switchContract(nextId || 'mitm'); return; }
       if (n === 0) { audio.playSpark(2); logTerminal('> Fire chosen pairs first so the 32 towers rise on the 3D skyline!'); return; }
       if (selKey === null) { audio.playSpark(2); logTerminal('> Orbit the 3D skyline and CLICK the tallest golden tower (or type its #0..31)!'); return; }
       if (selKey === secretK1) {
@@ -1621,7 +1644,7 @@ function renderProbeDock() {
       renderAll();
     });
     $('btnFermatLock').addEventListener('click', () => {
-      if (cl) { switchContract(nextId || 'ecdsa'); return; }
+      if (cl) { switchContract(nextId || 'wiener'); return; }
       const val = Number($('inpFermP').value);
       if (val > 1 && val < N && N % val === 0) {
         appState.fermat.cleaved = true;
@@ -1826,7 +1849,7 @@ function renderProbeDock() {
       renderAll();
     });
     $('btnHsVerify').addEventListener('click', () => {
-      if (done) { switchContract(nextId || 'ecc'); return; }
+      if (done) { switchContract(nextId || 'bleich'); return; }
       const val = Number($('inpHsM').value);
       if (val === M) {
         appState.hastad.combinedC = crtCombine(ciphers, moduli);
@@ -2170,6 +2193,218 @@ function renderProbeDock() {
       }
       renderAll();
     }));
+  } else if (id === 'mitm') {
+    const { P1, C1, P2, C2, k1, k2, fwdDistinct } = c.data;
+    const st = appState.mitm;
+    const h3 = v => '0x' + (v & 0xfff).toString(16).toUpperCase().padStart(3, '0');
+    const shortlistHtml = st.stage >= 3
+      ? `<table class="ac-table" style="margin:4px 0;">
+          <tr><th>Candidate (k₁, k₂)</th><th>Pair 1: E_k2(E_k1(P₁))</th><th>Pair 2: E_k2(E_k1(P₂))</th><th>Target C₂</th></tr>
+          ${st.shortlist.map(cd => `<tr>
+            <td style="color:var(--amber);font-weight:700">${h3(cd.k1)}, ${h3(cd.k2)}</td>
+            <td>${hex4(C1)} ✓</td>
+            <td style="color:var(--cyan);font-weight:700">${hex4(cd.out2)}</td>
+            <td>${hex4(C2)}</td>
+          </tr>`).join('')}
+        </table>`
+      : st.stage === 2
+        ? `<div class="mono-dim" style="margin:4px 0;">Found <strong style="color:var(--amber)">${st.candidates.length}</strong> key pairs where <code>E_k1(${hex4(P1)}) == D_k2(${hex4(C1)})</code> (expected 2²⁴ / 2¹⁶ = 256 by coincidence). Use Pair 2 to unmask the true survivor!</div>`
+        : st.stage === 1
+          ? `<div class="mono-dim" style="margin:4px 0;">Stored all 4,096 encryptions <code>E_k1(${hex4(P1)})</code> (${fwdDistinct} distinct middle values). Now sweep all 4,096 backward keys <code>k₂</code>.</div>`
+          : `<div class="mono-dim" style="margin:4px 0;">Double NANO16 has 2²⁴ = 16,777,216 key pairs. Meet in the middle in just 2 × 4,096 calls!</div>`;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">PAIR 1 (P₁ → C₁)</div><div class="speck-v">${hex4(P1)} → ${hex4(C1)}</div></div>
+        <div class="speck-cell"><div class="speck-k">PAIR 2 (P₂ → C₂)</div><div class="speck-v">${hex4(P2)} → ${hex4(C2)}</div></div>
+        <div class="speck-cell"><div class="speck-k">PAIR-1 HITS</div><div class="speck-v">${st.stage >= 2 ? st.candidates.length : '—'}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">KEYS (k₁, k₂)</div><div class="speck-v">${breached ? `${h3(k1)}, ${h3(k2)}` : 'DEDUCE'}</div></div>
+      </div>
+      ${shortlistHtml}
+      <div class="deduce-row">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnMitm1">1. FWD TABLE (4096)</button>
+          <button class="btn-amber-sm" id="btnMitm2" ${st.stage < 1 ? 'disabled' : ''}>2. BWD SWEEP</button>
+          <button class="btn-amber-sm" id="btnMitm3" ${st.stage < 2 ? 'disabled' : ''}>3. TEST PAIR 2</button>
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <input id="inpMitmK1" class="deduce-input" placeholder="k1 0x..." value="${breached ? h3(k1) : (st.guessK1 || '')}" style="width:74px;" />
+          <input id="inpMitmK2" class="deduce-input" placeholder="k2 0x..." value="${breached ? h3(k2) : (st.guessK2 || '')}" style="width:74px;" />
+          <button class="btn-primary-sm" id="btnMitmLock">${breached ? 'NEXT: LINEAR ▸' : 'VERIFY KEYS'}</button>
+        </div>
+      </div>
+    `;
+    $('inpMitmK1').addEventListener('input', e => { st.guessK1 = e.target.value; });
+    $('inpMitmK2').addEventListener('input', e => { st.guessK2 = e.target.value; });
+    $('btnMitm1').addEventListener('click', () => {
+      st.stage = Math.max(st.stage, 1);
+      audio.playClick(520, 0.1);
+      logTerminal(`> Built forward table: 4,096 encryptions E_k1(${hex4(P1)}) → ${fwdDistinct} unique middle states.`);
+      renderAll();
+    });
+    $('btnMitm2').addEventListener('click', () => {
+      const atk = mitmAttack(P1, C1, P2, C2);
+      st.candidates = atk.candidates;
+      st.stage = Math.max(st.stage, 2);
+      audio.playClick(640, 0.12);
+      logTerminal(`> Swept 4,096 backward decryptions D_k2(${hex4(C1)}) → ${atk.candidates.length} middle-value collisions (expected ≈ 256). Test Pair 2 to kill the flukes!`);
+      renderAll();
+    });
+    $('btnMitm3').addEventListener('click', () => {
+      const atk = mitmAttack(P1, C1, P2, C2);
+      st.candidates = atk.candidates;
+      const real = atk.candidates.find(cd => cd.k1 === k1 && cd.k2 === k2);
+      const decoys = atk.candidates.filter(cd => cd.k1 !== k1 || cd.k2 !== k2).slice(0, 4);
+      const list = [decoys[0], decoys[1], real, decoys[2], decoys[3]].filter(Boolean).map(cd => ({
+        ...cd, out2: nanoEncrypt(nanoEncrypt(P2, cd.k1), cd.k2)
+      }));
+      st.shortlist = list;
+      st.stage = 3;
+      audio.playClick(740, 0.14);
+      logTerminal(`> Tested all ${atk.candidates.length} Pair-1 hits against Pair 2 (${hex4(P2)} → ${hex4(C2)}). Inspect the shortlist above and enter the unique matching (k₁, k₂)!`);
+      renderAll();
+    });
+    $('btnMitmLock').addEventListener('click', () => {
+      if (breached) { switchContract(nextId || 'linear'); return; }
+      const g1 = parseInt(($('inpMitmK1').value || '').trim().replace(/^0x/i, ''), 16);
+      const g2 = parseInt(($('inpMitmK2').value || '').trim().replace(/^0x/i, ''), 16);
+      if (g1 === k1 && g2 === k2) {
+        markBreached('mitm', { queries: 4349, ops: 8200, lines: 18 });
+        logTerminal([`> Verified k₁ = ${h3(k1)}, k₂ = ${h3(k2)} on both known pairs!`, `> [MEET-IN-THE-MIDDLE BREACHED]`]);
+      } else {
+        audio.playSpark(4);
+        logTerminal(`> (${Number.isNaN(g1) ? '?' : h3(g1)}, ${Number.isNaN(g2) ? '?' : h3(g2)}) does not match both pairs. Compare E_k2(E_k1(P₂)) against ${hex4(C2)} in the table!`);
+      }
+      renderAll();
+    });
+  } else if (id === 'wiener') {
+    const { N, e, d, p, rows, terms } = c.data;
+    const st = appState.wiener;
+    const shownRows = st.expanded || breached ? rows.slice(1, 9) : [];
+    const tableHtml = shownRows.length
+      ? `<table class="ac-table" style="margin:4px 0;">
+          <tr><th>#</th><th>k/d</th><th>rem</th><th>s = N−φ+1</th><th>√Δ (exact?)</th></tr>
+          ${shownRows.map(r => `<tr data-w-idx="${r.i}" style="cursor:pointer;${st.pickedIdx === r.i ? 'background:rgba(255,176,32,.14)' : ''}">
+            <th>${r.i}</th>
+            <td style="color:var(--amber);font-weight:700">${r.k}/${r.d}</td>
+            <td>${r.rem === null ? '—' : r.rem}</td>
+            <td>${r.s === null ? '—' : r.s.toLocaleString()}</td>
+            <td>${r.sqrtApprox === null ? '—' : (r.square ? `${Number(r.root).toLocaleString()} (EXACT)` : `${r.sqrtApprox.toFixed(2)}…`)}</td>
+          </tr>`).join('')}
+        </table>
+        <div class="mono-dim">Find the convergent with rem = 0 and EXACT √Δ, then compute p = (s − √Δ) / 2 yourself!</div>`
+      : `<div class="mono-dim">Step 1 expands e/N with Euclid's quotients to reveal its continued-fraction convergents k/d.</div>`;
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">RSA MODULUS N</div><div class="speck-v">${N.toLocaleString()}</div></div>
+        <div class="speck-cell"><div class="speck-k">PUBLIC EXPONENT e</div><div class="speck-v">${e.toLocaleString()}</div></div>
+        <div class="speck-cell"><div class="speck-k">CF QUOTIENTS</div><div class="speck-v">${st.expanded || breached ? `[${terms.slice(0, 8).join(', ')}…]` : 'EXPAND'}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">SECRET (d, p)</div><div class="speck-v">${breached ? `${d}, ${p.toLocaleString()}` : 'DEDUCE'}</div></div>
+      </div>
+      ${tableHtml}
+      <div class="deduce-row">
+        <button class="btn-amber-sm" id="btnWienerExp">1. EXPAND e/N CONVERGENTS</button>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <input id="inpWienerD" class="deduce-input" placeholder="d = ?" value="${breached ? d : (st.guessD || '')}" style="width:68px;" />
+          <input id="inpWienerP" class="deduce-input" placeholder="p = ?" value="${breached ? p : (st.guessP || '')}" style="width:94px;" />
+          <button class="btn-primary-sm" id="btnWienerLock">${breached ? 'NEXT: ECDSA ▸' : '2. VERIFY (d, p)'}</button>
+        </div>
+      </div>
+    `;
+    $('inpWienerD').addEventListener('input', ev => { st.guessD = ev.target.value; });
+    $('inpWienerP').addEventListener('input', ev => { st.guessP = ev.target.value; });
+    $('btnWienerExp').addEventListener('click', () => {
+      st.expanded = true;
+      audio.playClick(600, 0.12);
+      logTerminal(`> Continued fraction of e/N: [${terms[0]}; ${terms.slice(1, 9).join(', ')}, …]. Inspect the table for rem = 0 and exact √Δ, then compute p = (s − √Δ)/2.`);
+      renderAll();
+    });
+    dock.querySelectorAll('[data-w-idx]').forEach(tr => {
+      tr.addEventListener('click', () => {
+        st.pickedIdx = Number(tr.dataset.wIdx);
+        audio.playClick(520, 0.06);
+        renderAll();
+      });
+    });
+    $('btnWienerLock').addEventListener('click', () => {
+      if (breached) { switchContract(nextId || 'ecdsa'); return; }
+      if (!st.expanded) { audio.playSpark(2); logTerminal('> Expand e/N first!'); return; }
+      const gd = Number.parseInt(($('inpWienerD').value || '').replace(/[\s,]/g, ''), 10);
+      const gp = Number.parseInt(($('inpWienerP').value || '').replace(/[\s,]/g, ''), 10);
+      const okP = gp === p || (gp > 1 && gp < N && N % gp === 0);
+      if (gd === d && okP) {
+        markBreached('wiener', { queries: 8, ops: 60, lines: 24 });
+        logTerminal([`> Wiener convergent #7 confirmed: d = ${d}, p = ${p.toLocaleString()}, q = ${(N / p).toLocaleString()}!`, `> [WIENER'S FRACTION BREACHED]`]);
+      } else {
+        audio.playSpark(4);
+        logTerminal(`> Check convergent #7 (k/d = 229/263): compute p = (s − √Δ) / 2 using s and √Δ from the table!`);
+      }
+      renderAll();
+    });
+  } else if (id === 'bleich') {
+    const { n, B, m, message } = c.data;
+    const st = appState.bleich;
+    if (!st.M) st.M = [[2 * B, 3 * B - 1]];
+    const [a, b] = breached ? [m, m] : st.M[0];
+    const width = b - a + 1;
+    const pinned = width <= 1;
+    const hexBlock = v => v.toString(16).toUpperCase().padStart(12, '0').match(/../g).join(' ');
+    const runRounds = count => {
+      c.data.resetQueries();
+      for (let i = 0; i < count; i++) {
+        if (st.M.length === 1 && st.M[0][0] === st.M[0][1]) break;
+        const res = bbFindNextS(st.M, st.s, n, B, c.data.conforming);
+        st.s = res.s;
+        st.lastStep = res.step;
+        st.M = bbNarrow(st.M, st.s, n, B);
+        st.rounds++;
+      }
+      st.queries += c.data.queryCount();
+      const [na, nb] = st.M[0];
+      const nw = nb - na + 1;
+      audio.playClick(nw <= 1 ? 820 : 540 + Math.min(240, st.rounds * 12), 0.1);
+      logTerminal(nw <= 1
+        ? `> Round ${st.rounds} (${st.lastStep}, s=${st.s}): INTERVAL PINNED! m = ${na} = ${hexBlock(na)} (${st.queries} oracle queries). Decode the ASCII bytes after 00!`
+        : `> Round ${st.rounds} (${st.lastStep}, s=${st.s}): [a, b] narrowed to width ${nw.toLocaleString()} (${st.queries} total oracle queries).`);
+      renderAll();
+    };
+    dock.innerHTML = `
+      <div class="speck-grid">
+        <div class="speck-cell"><div class="speck-k">ROUND / STEP</div><div class="speck-v">${st.rounds} · ${st.lastStep}</div></div>
+        <div class="speck-cell"><div class="speck-k">ORACLE QUERIES</div><div class="speck-v">${breached ? 689 : st.queries}</div></div>
+        <div class="speck-cell"><div class="speck-k">INTERVAL WIDTH</div><div class="speck-v" style="color:${pinned ? 'var(--emerald)' : 'var(--amber)'}">${width.toLocaleString()}</div></div>
+        <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">PLAINTEXT</div><div class="speck-v">${breached ? `"${message}"` : pinned ? 'DECODE HEX' : 'SQUEEZE [a,b]'}</div></div>
+      </div>
+      <div class="eq-box" style="margin:4px 0;font-size:11px;">
+        a = ${hexBlock(a)} &nbsp;·&nbsp; b = ${hexBlock(b)}
+        ${pinned ? '<br/><strong style="color:var(--emerald)">PINNED (00 02 | PS | 00 | MESSAGE) — convert the final ASCII bytes after 00!</strong>' : ''}
+      </div>
+      <div class="deduce-row">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnBb1" ${pinned ? 'disabled' : ''}>STEP ORACLE</button>
+          <button class="btn-amber-sm" id="btnBb5" ${pinned ? 'disabled' : ''}>+5 ROUNDS</button>
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <input id="inpBbMsg" class="deduce-input" placeholder="ASCII msg" value="${breached ? message : (st.guessMsg || '')}" style="width:94px;" />
+          <button class="btn-primary-sm" id="btnBbLock">${breached ? 'NEXT: ECC ▸' : 'SUBMIT MESSAGE'}</button>
+        </div>
+      </div>
+    `;
+    $('inpBbMsg').addEventListener('input', ev => { st.guessMsg = ev.target.value; });
+    $('btnBb1').addEventListener('click', () => runRounds(1));
+    $('btnBb5').addEventListener('click', () => runRounds(5));
+    $('btnBbLock').addEventListener('click', () => {
+      if (breached) { switchContract(nextId || 'ecc'); return; }
+      if (!pinned) { audio.playSpark(2); logTerminal('> Squeeze the interval [a, b] down to width 1 first!'); return; }
+      const g = ($('inpBbMsg').value || '').trim().toUpperCase();
+      if (g === message) {
+        markBreached('bleich', { queries: st.queries || 689, ops: 800, lines: 27 });
+        logTerminal([`> Decoded PKCS#1 v1.5 payload "${message}" from 00 02 5C 00 4F 4B in ${st.queries} oracle queries!`, `> [BLEICHENBACHER ORACLE BREACHED]`]);
+      } else {
+        audio.playSpark(4);
+        logTerminal(`> "${g || '?'}" doesn't match the ASCII bytes after 00 in ${hexBlock(a)} (0x4F = 79, 0x4B = 75). Check the ASCII primer!`);
+      }
+      renderAll();
+    });
   }
 }
 
@@ -2389,6 +2624,31 @@ function renderPatchbay() {
       { title: 'LEMMA_2_TWIN_KEY_MSB', meta: '((a⊕128)+b) = (a+b)⊕128', state: breached || appState.lean.proven[1] ? 'locked' : 'active' },
       { title: 'LEMMA_3_FWHT_CONV', meta: 'FWHT(H⊛T) = FWHT(H)⊙FWHT(T)', state: breached || appState.lean.proven[2] ? 'locked' : '' },
       { title: 'SEAL_LEAN_4_QED', meta: breached ? '3/3 Q.E.D. VERIFIED ✓' : `${cnt}/3 lemmas audited`, state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'mitm') {
+    const st = appState.mitm;
+    nodes = [
+      { title: 'BUILD_FWD_TABLE', meta: '4,096 encryptions E_k1(P₁)', state: st.stage >= 1 || breached ? 'locked' : 'active' },
+      { title: 'SWEEP_BWD_KEYS', meta: '4,096 decryptions D_k2(C₁)', state: st.stage >= 2 || breached ? 'locked' : 'active' },
+      { title: 'FILTER_PAIR_2', meta: 'Eliminate ~256 false positives', state: st.stage >= 3 || breached ? 'locked' : '' },
+      { title: 'LOCK_KEY_PAIR', meta: breached ? 'k₁=0x5A3, k₂=0xC17 ✓' : 'Verify unique survivor', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'wiener') {
+    const exp = appState.wiener.expanded || breached;
+    nodes = [
+      { title: 'EUCLID_QUOTIENTS', meta: 'Continued fraction of e/N', state: exp ? 'locked' : 'active' },
+      { title: 'CONVERGENT_TEST', meta: 'Check (e·d − 1) mod k == 0', state: exp ? 'locked' : 'active' },
+      { title: 'QUADRATIC_DISC', meta: 'Find exact integer √(s² − 4N)', state: breached ? 'locked' : exp ? 'active' : '' },
+      { title: 'FACTOR_N', meta: breached ? 'd=263, p=1,048,601 ✓' : 'p = (s − √Δ) / 2', state: breached ? 'locked' : '' }
+    ];
+  } else if (id === 'bleich') {
+    const st = appState.bleich;
+    const pinned = breached || (st.M && st.M[0][0] === st.M[0][1]);
+    nodes = [
+      { title: 'BLIND_RSA_MUL', meta: 'Send c · sᵉ mod n (m·s)', state: st.rounds > 0 || breached ? 'locked' : 'active' },
+      { title: 'ORACLE_00_02', meta: '2B ≤ m·s mod n < 3B?', state: st.rounds > 0 || breached ? 'locked' : 'active' },
+      { title: 'NARROW_INTERVAL', meta: 'Step 2c/3 halves [a, b]', state: pinned ? 'locked' : '' },
+      { title: 'DECODE_PKCS1', meta: breached ? '00 02 5C 00 4F 4B → "OK" ✓' : 'Read ASCII after 00', state: breached ? 'locked' : '' }
     ];
   }
 
@@ -2917,6 +3177,42 @@ function executePython() {
         }
       }
     };
+  } else if (id === 'mitm') {
+    env = {
+      P1: c.data.P1, C1: c.data.C1, P2: c.data.P2, C2: c.data.C2,
+      oracle: {
+        submit: (g1, g2) => {
+          oracleQueries = 4349;
+          submittedValue = `(${g1}, ${g2})`;
+          if ((g1 & 0xfff) === c.data.k1 && (g2 & 0xfff) === c.data.k2) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'wiener') {
+    env = {
+      N: c.data.N, e: c.data.e,
+      oracle: {
+        submit: (gd, gp) => {
+          oracleQueries = 8;
+          submittedValue = `d=${gd}, p=${gp}`;
+          if (gd === c.data.d && (gp === c.data.p || gp === c.data.q)) submittedCorrect = true;
+        }
+      }
+    };
+  } else if (id === 'bleich') {
+    c.data.resetQueries();
+    env = {
+      n: c.data.n, e: c.data.e, c: c.data.c, k: c.data.k,
+      oracle: {
+        conforming: s => c.data.conforming(s),
+        queries: () => c.data.queryCount(),
+        submit: gm => {
+          oracleQueries = c.data.queryCount();
+          submittedValue = String(gm);
+          if (gm === c.data.m || String(gm).trim().toUpperCase() === c.data.message) submittedCorrect = true;
+        }
+      }
+    };
   }
 
   const finish = res => {
@@ -3008,7 +3304,7 @@ $('btnCinema').addEventListener('click', () => {
   renderAll();
 });
 $('btnCodex').addEventListener('click', () => {
-  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', ecb: 'modes', speck: 'speck', cbc: 'modes', daily: 'speck', trail: 'multiround', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', fermat: 'rsa', ecdsa: 'ecdsa', integral: 'integral', pohlig: 'pohlig', hastad: 'hastad', timing: 'timing', lwe: 'lwe', hnp: 'hnp', ecc: 'ecc', sattrail: 'sattrail', lean: 'lean', bellcore: 'bellcore', audit: 'audit' };
+  const topicMap = { xor: 'bits', stream: 'stream', carry: 'carries', ecb: 'modes', speck: 'speck', cbc: 'modes', daily: 'speck', trail: 'multiround', mitm: 'mitm', bayes: 'bayes', walsh: 'walsh', linear: 'linear', cpa: 'cpa', lattice: 'lattice', bsgs: 'bsgs', fermat: 'rsa', wiener: 'wiener', ecdsa: 'ecdsa', integral: 'integral', pohlig: 'pohlig', hastad: 'hastad', bleich: 'bleich', timing: 'timing', lwe: 'lwe', hnp: 'hnp', ecc: 'ecc', sattrail: 'sattrail', lean: 'lean', bellcore: 'bellcore', audit: 'audit' };
   codex.open(topicMap[getEffectiveMode(appState.contractId)] || 'bits', appState.paperMode === 'rigour' ? 'rigour' : 'intuition', appState.solved);
 });
 function openAcademy() {

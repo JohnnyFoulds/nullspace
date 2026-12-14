@@ -225,7 +225,7 @@ export class OpsMapModal {
     });
 
     this.overlay.querySelector('#btnResetAll')?.addEventListener('click', () => {
-      if (window.confirm('Reset ALL puzzle progress, mastery stars, and scores back to 0/26?')) {
+      if (window.confirm('Reset ALL puzzle progress, mastery stars, and scores back to 0/29?')) {
         this.close();
         this.onResetAll?.();
       }

@@ -1187,7 +1187,262 @@ export function verifyPaper2Theorems() {
   return { thm1, thm2, thm3, allProven: thm1 && thm2 && thm3 };
 }
 
+// ============================================================================
+// OP-27: MEET-IN-THE-MIDDLE ON DOUBLE ENCRYPTION (DIFFIE–HELLMAN 1977 · MERKLE–HELLMAN 1981)
+// ============================================================================
+/**
+ * NANO16: a real, invertible toy block cipher — 16-bit block (two 8-bit words), 12-bit key,
+ * 6 Speck-style ARX rounds: x = ((x >>> 7) + y) ⊕ rk;  y = (y <<< 2) ⊕ x.
+ * Round keys: rk_i = (ROT12(k, 5i mod 12) & 0xFF) ⊕ i.
+ * Double encryption C = E_k2(E_k1(P)) has a 24-bit key: brute force 2²⁴ trials,
+ * meet-in-the-middle 2·2¹² cipher calls plus a 4,096-entry table.
+ */
+const NANO_ROUNDS = 6;
+function rot12(k, r) {
+  return r === 0 ? k & 0xfff : ((k << r) | (k >>> (12 - r))) & 0xfff;
+}
+export function nanoRoundKeys(k) {
+  return Array.from({ length: NANO_ROUNDS }, (_, i) => (rot12(k & 0xfff, (5 * i) % 12) & 0xff) ^ i);
+}
+export function nanoEncrypt(p, k) {
+  let x = (p >>> 8) & 0xff, y = p & 0xff;
+  for (const rk of nanoRoundKeys(k)) {
+    x = ((ror8(x, 7) + y) & 0xff) ^ rk;
+    y = rol8(y, 2) ^ x;
+  }
+  return ((x << 8) | y) & 0xffff;
+}
+export function nanoDecrypt(c, k) {
+  let x = (c >>> 8) & 0xff, y = c & 0xff;
+  const rks = nanoRoundKeys(k);
+  for (let i = NANO_ROUNDS - 1; i >= 0; i--) {
+    y = ror8(y ^ x, 2);
+    x = rol8(((x ^ rks[i]) - y) & 0xff, 7);
+  }
+  return ((x << 8) | y) & 0xffff;
+}
 
+/** Forward table (middle value -> list of k1) and pair-1 collisions (k1, k2), plus the pair-2 filter. */
+export function mitmAttack(P1, C1, P2, C2) {
+  const fwd = new Map();
+  for (let k1 = 0; k1 < 4096; k1++) {
+    const m = nanoEncrypt(P1, k1);
+    if (!fwd.has(m)) fwd.set(m, []);
+    fwd.get(m).push(k1);
+  }
+  const candidates = [];
+  for (let k2 = 0; k2 < 4096; k2++) {
+    const m = nanoDecrypt(C1, k2);
+    const hit = fwd.get(m);
+    if (hit) for (const k1 of hit) candidates.push({ k1, k2, mid: m });
+  }
+  const survivors = candidates.filter(cd => nanoEncrypt(nanoEncrypt(P2, cd.k1), cd.k2) === C2);
+  return { fwdDistinct: fwd.size, candidates, survivors };
+}
 
+export function buildMitmProblem() {
+  const k1 = 0x5a3;
+  const k2 = 0xc17;
+  const P1 = 0x4e53; // "NS"
+  const P2 = 0x2d57; // "-W"
+  const C1 = nanoEncrypt(nanoEncrypt(P1, k1), k2);
+  const C2 = nanoEncrypt(nanoEncrypt(P2, k1), k2);
+  const atk = mitmAttack(P1, C1, P2, C2);
+  return {
+    k1, k2, P1, C1, P2, C2,
+    keyBits: 12,
+    blockBits: 16,
+    fwdDistinct: atk.fwdDistinct,
+    candidateCount: atk.candidates.length,
+    expectedCandidates: 256, // 2^24 key pairs / 2^16 possible ciphertexts
+    survivors: atk.survivors.map(s => [s.k1, s.k2])
+  };
+}
 
+// ============================================================================
+// OP-28: WIENER'S CONTINUED-FRACTION ATTACK ON SMALL-d RSA (WIENER 1990)
+// ============================================================================
+export function continuedFraction(num, den) {
+  const terms = [];
+  let a = num, b = den;
+  while (b !== 0) {
+    const q = Math.floor(a / b);
+    terms.push(q);
+    [a, b] = [b, a - q * b];
+  }
+  return terms;
+}
 
+export function convergents(terms) {
+  const out = [];
+  let h0 = 1, h1 = terms[0], k0 = 0, k1 = 1;
+  out.push([h1, k1]);
+  for (let i = 1; i < terms.length; i++) {
+    const h = terms[i] * h1 + h0;
+    const k = terms[i] * k1 + k0;
+    out.push([h, k]);
+    h0 = h1; h1 = h; k0 = k1; k1 = k;
+  }
+  return out;
+}
+
+/**
+ * Tests a convergent k/d: integral φ = (e·d − 1)/k and integer roots of x² − s·x + N with s = N − φ + 1.
+ * Wrong convergents can give a huge Δ (beyond 2^53), so φ, s, Δ and ⌊√Δ⌋ are computed exactly with BigInt.
+ * Returned φ / s are Numbers when exact; disc / root are decimal strings; sqrtApprox is ⌊√Δ⌋ + frac (display only).
+ */
+export function wienerTest(e, N, k, d) {
+  const row = { k, d, rem: null, phi: null, s: null, disc: null, root: null, sqrtApprox: null, square: false, p: null, q: null };
+  if (k === 0) return row;
+  const E = BigInt(e), NN = BigInt(N), K = BigInt(k), D = BigInt(d);
+  const ed1 = E * D - 1n;
+  row.rem = Number(ed1 % K);
+  if (row.rem !== 0) return row;
+  const phi = ed1 / K;
+  const s = NN - phi + 1n;
+  const disc = s * s - 4n * NN;
+  row.phi = Number(phi); row.s = Number(s); row.disc = disc.toString();
+  if (disc < 0n) return row;
+  let r = BigInt(Math.floor(Math.sqrt(Number(disc))));
+  while (r * r > disc) r--;
+  while ((r + 1n) * (r + 1n) <= disc) r++;
+  row.root = r.toString();
+  const rem = disc - r * r;
+  row.sqrtApprox = Number(r) + Number(rem) / (2 * Number(r) + 1);
+  if (rem === 0n && (s - r) % 2n === 0n) {
+    const pp = (s - r) / 2n, qq = (s + r) / 2n;
+    if (pp * qq === NN) { row.square = true; row.p = Number(pp); row.q = Number(qq); }
+  }
+  return row;
+}
+
+export function buildWienerProblem() {
+  // Balanced primes q < p < 2q, N ≈ 2^40.4; d = 263 < N^(1/4)/3 ≈ 366.8.
+  // Every product stays below 2^53 (e·d ≈ 3.4·10^14, s² ≈ 6·10^12), so plain JS/Python-runner numbers are exact.
+  const p = 1048601;
+  const q = 1398269;
+  const N = p * q; // 1,466,226,271,669
+  const phi = (p - 1) * (q - 1);
+  const d = 263;
+  const e = modInv(d, phi); // 1,276,673,976,727
+  const terms = continuedFraction(e, N);
+  const convs = convergents(terms);
+  const rows = convs.map(([k, dd], i) => ({ i, a: terms[i], ...wienerTest(e, N, k, dd) }));
+  const hitIdx = rows.findIndex(r => r.square && r.p * r.q === N);
+  return { p, q, N, phi, d, e, terms, rows, hitIdx, wienerBound: Math.pow(N, 0.25) / 3 };
+}
+
+// ============================================================================
+// OP-29: BLEICHENBACHER (1998) PKCS#1 v1.5 PADDING ORACLE ON A 42-BIT RSA MODULUS
+// ============================================================================
+function bigModPow(b, e, m) {
+  let r = 1n;
+  b %= m;
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % m;
+    b = (b * b) % m;
+    e >>= 1n;
+  }
+  return r;
+}
+function bigCeil(a, b) {
+  const q = a / b;
+  return a % b !== 0n && (a > 0n) === (b > 0n) ? q + 1n : q;
+}
+function bigFloor(a, b) {
+  const q = a / b;
+  return a % b !== 0n && (a > 0n) !== (b > 0n) ? q - 1n : q;
+}
+
+/** Step 3: narrow every interval [a, b] of M with a fresh conforming s (merged, sorted). */
+export function bbNarrow(M, s, n, B) {
+  const S = BigInt(s), N = BigInt(n), BB = BigInt(B);
+  const out = [];
+  for (const [a0, b0] of M) {
+    const a = BigInt(a0), b = BigInt(b0);
+    const rLo = bigCeil(a * S - 3n * BB + 1n, N);
+    const rHi = bigFloor(b * S - 2n * BB, N);
+    for (let r = rLo; r <= rHi; r++) {
+      const lo = bigCeil(2n * BB + r * N, S);
+      const hi = bigFloor(3n * BB - 1n + r * N, S);
+      const na = a > lo ? a : lo;
+      const nb = b < hi ? b : hi;
+      if (na <= nb) out.push([na, nb]);
+    }
+  }
+  out.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  const merged = [];
+  for (const iv of out) {
+    const last = merged[merged.length - 1];
+    if (last && iv[0] <= last[1] + 1n) { if (iv[1] > last[1]) last[1] = iv[1]; }
+    else merged.push([iv[0], iv[1]]);
+  }
+  return merged.map(([a, b]) => [Number(a), Number(b)]);
+}
+/** Step 2c: smallest r = ⌈2(b·s − 2B)/n⌉. */
+export function bbRMin(a, b, s, n, B) {
+  return Number(bigCeil(2n * (BigInt(b) * BigInt(s) - 2n * BigInt(B)), BigInt(n)));
+}
+/** Step 2c: for a given r, the s window [⌈(2B + r·n)/b⌉, ⌊(3B − 1 + r·n)/a⌋]. */
+export function bbSWindow(a, b, r, n, B) {
+  const R = BigInt(r), N = BigInt(n), BB = BigInt(B);
+  return [Number(bigCeil(2n * BB + R * N, BigInt(b))), Number(bigFloor(3n * BB - 1n + R * N, BigInt(a)))];
+}
+
+/** Runs one oracle search for the next conforming s (step 2a, 2b or 2c depending on M). */
+export function bbFindNextS(M, sPrev, n, B, oracle) {
+  if (sPrev === null) {
+    let s = Number(bigCeil(BigInt(n), 3n * BigInt(B)));
+    while (!oracle(s)) s++;
+    return { s, step: '2a' };
+  }
+  if (M.length > 1) {
+    let s = sPrev + 1;
+    while (!oracle(s)) s++;
+    return { s, step: '2b' };
+  }
+  const [a, b] = M[0];
+  let r = bbRMin(a, b, sPrev, n, B);
+  for (;;) {
+    const [lo, hi] = bbSWindow(a, b, r, n, B);
+    for (let s = lo; s <= hi; s++) if (oracle(s)) return { s, step: '2c', r };
+    r++;
+  }
+}
+
+export function buildBleichenbacherProblem() {
+  const p = 2097169n;
+  const q = 2621459n;
+  const nB = p * q; // 5,497,642,549,571 ≈ 2^42.3 → k = 6 bytes
+  const e = 65537n;
+  const dPriv = BigInt(modInvBig(e, (p - 1n) * (q - 1n)));
+  const k = 6;
+  const B = 2 ** (8 * (k - 2)); // 2^32
+  // PKCS#1 v1.5 block: 00 02 | PS (1 nonzero byte) | 00 | "OK"
+  const mBytes = [0x00, 0x02, 0x5c, 0x00, 0x4f, 0x4b];
+  const m = mBytes.reduce((acc, b) => acc * 256 + b, 0);
+  const c = bigModPow(BigInt(m), e, nB);
+  let queries = 0;
+  // Conformance oracle: decrypt c·s^e and report whether the block starts 00 02 (i.e. 2B ≤ m·s mod n < 3B).
+  function conforming(s) {
+    queries++;
+    const x = bigModPow((c * bigModPow(BigInt(s), e, nB)) % nB, dPriv, nB);
+    return x >= 2n * BigInt(B) && x < 3n * BigInt(B);
+  }
+  return {
+    n: Number(nB), e: 65537, k, B, c: Number(c), m, mBytes, message: 'OK',
+    conforming,
+    queryCount: () => queries,
+    resetQueries: () => { queries = 0; }
+  };
+}
+
+function modInvBig(a, m) {
+  let t = 0n, nt = 1n, r = m, nr = a % m;
+  while (nr !== 0n) {
+    const qq = r / nr;
+    [t, nt] = [nt, t - qq * nt];
+    [r, nr] = [nr, r - qq * nr];
+  }
+  return t < 0n ? t + m : t;
+}

@@ -159,5 +159,23 @@ export const OP_HINTS = {
     `Three identities, each with three possible reasons. Use the LEMMA 1/2/3 tabs. For each, ask which earlier op showed this property: Lemma 1 ↔ OP-01's ${cx('xor', 'XOR')}, Lemma 2 ↔ OP-03's ${cx('carries', 'carries')}, Lemma 3 ↔ OP-07's ${cx('walsh', 'Walsh transform')}.`,
     `Rule out the nonsense: XOR has no carries and isn't integer multiplication; 256 isn't prime and 128 isn't odd; "S-boxes are affine" would make them weak, not prove anything. The real reasons: XOR undoes itself, the top-bit carry is thrown away mod 256, and Walsh characters turn XOR-convolution into plain multiplication.`,
     `Lemma 1: (x⊕k)⊕(y⊕k) = x⊕y⊕(k⊕k) = x⊕y⊕0, so pick "associative &amp; self-inverse". Lemma 2: flipping bit 7 can only carry past bit 7, which mod 256 throws away, so pick "MSB carry overflows". Lemma 3: pick "Walsh characters diagonalize XOR-convolution".`
+  ],
+
+  mitm: [
+    `Encrypting twice uses two 12-bit keys (4,096 each). Don't guess all 16.7 million pairs together! Press <strong>1. BUILD FORWARD TABLE</strong>, then <strong>2. SWEEP BACKWARD</strong> to find where <code>E_k1(P₁) == D_k2(C₁)</code> in the middle.`,
+    `About 2²⁴ / 2¹⁶ = 256 pairs match Pair 1 by pure ${cx('complexity', 'coincidence')}. Press <strong>3. TEST PAIR 2</strong> to encrypt <code>P₂ = 0x2D57</code> under the candidate pairs and compare against <code>C₂ = 0xAE23</code>. Only ONE pair matches both.`,
+    `Pair 1 gives 253 collisions. In the Pair-2 shortlist, find the single row whose <code>E_k2(E_k1(P₂))</code> equals <code>0xAE23</code> (k₁ starts <code>0x5A…</code>, k₂ starts <code>0xC1…</code>). Enter both hex keys and press <strong>VERIFY KEYS</strong>.`
+  ],
+
+  wiener: [
+    `In RSA, <code>e·d = 1 + k·φ(N)</code> and <code>φ(N) ≈ N</code>, so <code>e/N ≈ k/d</code>. Press <strong>1. EXPAND e/N</strong> to list the ${cx('contfrac', 'continued-fraction convergents')} — the best small-denominator approximations of <code>e/N</code>.`,
+    `For a real convergent <code>k/d</code>, <code>(e·d − 1)</code> must divide evenly by <code>k</code> (rem = 0), and <code>Δ = s² − 4N</code> (where <code>s = N − φ + 1</code>) must be a perfect square. Click each <code>rem=0</code> row in the table and watch <code>√Δ</code>; then compute <code>p = (s − √Δ) / 2</code>.`,
+    `Convergent #7 is <code>k/d = 229/263</code>: <code>rem = 0</code>, <code>s = 2,446,870</code>, and <code>√Δ = 349,668</code> (exact!). So <code>p = (2,446,870 − 349,668) / 2</code>. Enter <code>d = 263</code> and that <code>p</code>, then press <strong>VERIFY (d, p)</strong>.`
+  ],
+
+  bleich: [
+    `Every time the server says "conforming" (<code>00 02 …</code>) to <code>c·sᵉ mod n</code>, it traps the hidden block <code>m</code> inside a smaller window <code>[a, b]</code>. Press <strong>STEP ORACLE</strong> (or <strong>+5 ROUNDS</strong>) to watch the ${cx('bleich', 'interval vise')} squeeze.`,
+    `Once <code>a == b</code> (after 21 rounds / 689 queries), you have the exact 6-byte ${cx('hashes', 'PKCS#1 v1.5')} block in hex: <code>00 02 | PS | 00 | MESSAGE</code>. Everything after the <code>00</code> separator is ${cx('ascii', 'ASCII')} text.`,
+    `When the interval collapses to width 1, <code>m = 10,133,458,763 = 0x00025C004F4B</code>. The two bytes after <code>00</code> are <code>0x4F</code> (79 = 'O') and <code>0x4B</code> (75 = ?). Type the 2-letter message and press <strong>SUBMIT MESSAGE</strong>.`
   ]
 };

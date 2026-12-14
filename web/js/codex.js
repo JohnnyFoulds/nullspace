@@ -470,12 +470,61 @@ export const CODEX_ARTICLES = {
     `,
     links: ['walsh', 'audit', 'multiround'],
     sandbox: 'walsh'
+  },
+
+  mitm: {
+    id: 'mitm',
+    tier: 'OPERATIVE',
+    title: 'Meet-in-the-Middle (Double Encryption)',
+    source: 'PILLAR I · DIFFIE–HELLMAN 1977 · MERKLE–HELLMAN 1981',
+    summary: 'Encrypting twice only doubles the work (2·2^κ plus a table) instead of squaring it — why Double-DES was never used.',
+    intuition: `
+      <p>Double encryption computes <code>C = E_k2(E_k1(P))</code>. Instead of guessing <code>(k₁, k₂)</code> together (<code>2^{2κ}</code> tries), encrypt <code>P₁</code> forward under every <code>k₁</code> and store the middle states in a hash table, then decrypt <code>C₁</code> backward under every <code>k₂</code> and check for matches.</p>
+      <p>When two keys collide on <code>(P₁, C₁)</code>, test them on a second known pair <code>(P₂, C₂)</code> — random coincidences vanish immediately, leaving only the real key pair!</p>
+    `,
+    rigour: `
+      <p>For <code>κ</code>-bit keys and <code>n</code>-bit blocks, Meet-in-the-Middle trades <code>O(2^κ)</code> memory for <code>O(2·2^κ)</code> time. One known pair yields <code>≈ 2^{2κ−n}</code> false positives; <code>⌈2κ/n⌉</code> pairs isolate the unique key pair with overwhelming probability.</p>
+    `,
+    links: ['complexity', 'modes', 'speck'],
+    sandbox: 'xor'
+  },
+
+  wiener: {
+    id: 'wiener',
+    tier: 'OPERATIVE',
+    title: "Wiener's Small-d RSA Attack",
+    source: 'PILLAR II · WIENER 1990 · CONTINUED FRACTIONS',
+    summary: 'Choosing a small private RSA exponent d < N^(1/4)/3 puts k/d directly inside the continued-fraction convergents of e/N.',
+    intuition: `
+      <p>Because <code>e·d = 1 + k·φ(N)</code> and <code>φ(N) ≈ N</code>, the public ratio <code>e/N</code> sits astonishingly close to the secret fraction <code>k/d</code>. Expand <code>e/N</code> with Euclid's algorithm and test each convergent: the true <code>k/d</code> gives a whole-number <code>φ</code> whose quadratic <code>x² − (N−φ+1)x + N</code> factors into the primes <code>p, q</code>!</p>
+    `,
+    rigour: `
+      <p>When <code>q &lt; p &lt; 2q</code> and <code>d &lt; N^{1/4}/3</code>, <code>|e/N − k/d| &lt; 1/(2d²)</code>. By Legendre's theorem on continued fractions, <code>k/d</code> is guaranteed to appear among the <code>O(log N)</code> convergents of <code>e/N</code>, factoring <code>N</code> in polynomial time.</p>
+    `,
+    links: ['contfrac', 'rsa', 'gcd'],
+    sandbox: 'contfrac'
+  },
+
+  bleich: {
+    id: 'bleich',
+    tier: 'FRONTIER',
+    title: 'Bleichenbacher PKCS#1 v1.5 Oracle',
+    source: 'PILLAR II · CRYPTO 1998 · MILLION MESSAGE ATTACK / ROBOT',
+    summary: 'A single yes/no bit telling whether a decrypted RSA block starts with 00 02 lets an attacker squeeze the plaintext interval down to one exact message.',
+    intuition: `
+      <p>RSA is multiplicative: sending <code>c · sᵉ mod n</code> makes the server decrypt <code>m · s mod n</code>. If the server leaks even one bit ("valid PKCS#1 padding: starts <code>00 02</code>"), every "yes" traps <code>m</code> inside a narrower interval <code>[a, b]</code>. Doubling <code>s</code> each round halves the interval until <code>a == b</code> exposes the exact message!</p>
+    `,
+    rigour: `
+      <p>Each conforming multiplier <code>sᵢ</code> implies <code>2B ≤ m·sᵢ − r·n ≤ 3B − 1</code> for an integer <code>r</code>, intersecting the candidate set <code>Mᵢ₋₁</code> into tighter intervals. Once a single interval remains (Step 2c), choosing <code>r ≥ 2(b·sᵢ₋₁ − 2B)/n</code> halves the interval width per conforming oracle hit.</p>
+    `,
+    links: ['pubkey', 'hashes', 'hastad', 'modes'],
+    sandbox: 'pubkey'
   }
 };
 
 Object.assign(CODEX_ARTICLES, ACADEMY_ARTICLES);
 
-export const CAMPAIGN_CONCEPT_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'hastad', 'ecdsa', 'ecc', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean', 'multiround'];
+export const CAMPAIGN_CONCEPT_ORDER = ['bits', 'xor', 'stream', 'mod', 'carries', 'modes', 'rotate', 'speck', 'mitm', 'linear', 'integral', 'bayes', 'timing', 'cpa', 'bsgs', 'pohlig', 'rsa', 'wiener', 'hastad', 'bleich', 'ecdsa', 'ecc', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean', 'multiround'];
 export const CODEX_ORDER = [...ACADEMY_ORDER, ...CAMPAIGN_CONCEPT_ORDER, 'beyond'];
 
 function tierClassFor(tier, mastered) {
@@ -495,6 +544,7 @@ export const CONCEPT_OPS = {
   modes: 'OP-14 ECB · OP-15 CBC',
   rotate: 'OP-04 Glass Round',
   speck: 'OP-04 · OP-05 · OP-06',
+  mitm: 'OP-27 Meet in the Middle',
   linear: 'OP-08 Linear Echo',
   integral: 'OP-18 Integral Zero',
   bayes: 'OP-06 Bayes Mirror',
@@ -503,7 +553,9 @@ export const CONCEPT_OPS = {
   bsgs: 'OP-11 Orbit Collision',
   pohlig: 'OP-19 Smooth Orbit',
   rsa: 'OP-16 Close Primes',
+  wiener: "OP-28 Wiener's Fraction",
   hastad: 'OP-20 Hastad Broadcast',
+  bleich: 'OP-29 Million Message Oracle',
   ecdsa: 'OP-17 Nonce Reuse',
   ecc: 'OP-24 Invalid Curve',
   bellcore: 'OP-12 Fault Line',
@@ -675,6 +727,9 @@ export class CodexController {
     if (id === 'ecc') return Boolean(s.ecc);
     if (id === 'sattrail') return Boolean(s.sattrail);
     if (id === 'lean') return Boolean(s.lean);
+    if (id === 'mitm') return Boolean(s.mitm);
+    if (id === 'wiener') return Boolean(s.wiener);
+    if (id === 'bleich') return Boolean(s.bleich);
     if (id === 'walsh' || id === 'multiround') return Boolean(s.walsh);
     return false;
   }
@@ -1369,7 +1424,7 @@ export class CodexController {
       modn: [150, 30], primes: [150, 75], gcd: [150, 120], modinv: [150, 165], modpow: [150, 210],
       crt: [150, 255], roots: [150, 300], pubkey: [150, 345], curves: [150, 390], signatures: [150, 432],
       hashes: [246, 432],
-      groups: [246, 82], walshprimer: [246, 30], hypothesis: [246, 130], matrices: [246, 302],
+      groups: [246, 82], walshprimer: [246, 30], hypothesis: [246, 130], matrices: [246, 302], contfrac: [246, 368],
       beyond: [970, 220],
       bits: [274, 205],
       xor: [352, 118],
@@ -1380,10 +1435,12 @@ export class CodexController {
       carries: [434, 232],
       bsgs: [434, 296],
       rsa: [434, 360],
+      mitm: [532, 68],
       speck: [532, 136],
       timing: [532, 206],
       pohlig: [532, 276],
       hastad: [532, 346],
+      wiener: [532, 412],
       linear: [636, 44],
       integral: [636, 106],
       bayes: [636, 168],
@@ -1395,6 +1452,7 @@ export class CodexController {
       audit: [748, 206],
       cpa: [748, 274],
       lattice: [748, 344],
+      bleich: [748, 412],
       lean: [864, 110],
       multiround: [864, 194],
       hnp: [864, 278],
@@ -1433,7 +1491,8 @@ export class CodexController {
       probability: 'Probability', differences: 'Differences', stats: 'Correlation', vectors: 'Vectors', modn: 'mod n', primes: 'Primes',
       gcd: 'GCD', modinv: 'Inverses', modpow: 'Powers mod p', crt: 'CRT', roots: 'Roots', pubkey: 'RSA & DH',
       curves: 'Curves', signatures: 'Signatures', hashes: 'Hash & MAC', beyond: 'Real Research',
-      groups: 'Groups', walshprimer: 'Walsh 101', hypothesis: 'z-Scores', matrices: 'Matrices'
+      groups: 'Groups', walshprimer: 'Walsh 101', hypothesis: 'z-Scores', matrices: 'Matrices', contfrac: 'Cont. Frac.',
+      mitm: 'Meet-in-Mid', wiener: 'Wiener RSA', bleich: 'PKCS#1 Oracle'
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'modes'], ['xor', 'rotate'],
@@ -1460,6 +1519,9 @@ export class CodexController {
       ['vectors', 'matrices'], ['modinv', 'matrices'], ['matrices', 'lwe'], ['matrices', 'lattice'],
       ['xor', 'walshprimer'], ['walshprimer', 'walsh'], ['walshprimer', 'linear'],
       ['stats', 'hypothesis'], ['hypothesis', 'audit'], ['hypothesis', 'bayes'],
+      ['gcd', 'contfrac'], ['contfrac', 'wiener'], ['rsa', 'wiener'],
+      ['modes', 'mitm'], ['complexity', 'mitm'], ['mitm', 'linear'],
+      ['hastad', 'bleich'], ['hashes', 'bleich'], ['bleich', 'beyond'],
       ['multiround', 'beyond'], ['lean', 'beyond'], ['hnp', 'beyond'], ['lwe', 'beyond']
     ];
 

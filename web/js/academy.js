@@ -3,7 +3,7 @@
 // remove the scary notation, but never lie. Every primer has an INTUITION and a RIGOUR view,
 // a live playground, and SELF-CHECK questions whose answers are verified by tools/verify_contracts.mjs.
 
-import { modPow, modInv, gcd, crtCombine, icbrt, ecAdd, pearsonCorr } from './crypto.js';
+import { modPow, modInv, gcd, crtCombine, icbrt, ecAdd, pearsonCorr, continuedFraction, convergents } from './crypto.js';
 import { runPythonExploit } from './pythonRunner.js';
 
 const code = s => `<code>${s}</code>`;
@@ -644,6 +644,32 @@ export const ACADEMY_ARTICLES = {
     ]
   },
 
+  contfrac: {
+    id: 'contfrac',
+    tier: 'ACADEMY',
+    title: 'Continued Fractions: Best Approximations',
+    source: 'ACADEMY 24 · EUCLID’S QUOTIENTS · WIENER 1990',
+    summary: 'Run Euclid’s GCD algorithm and keep the quotients: they unpack any fraction into its sharpest simple approximations.',
+    intuition: `
+      <p>Divide ${code('43')} by ${code('19')}: you get ${code('2')} with remainder ${code('5')}, so ${code('43/19 = 2 + 5/19 = 2 + 1/(19/5)')}. Keep flipping the leftover fraction:</p>
+      <div class="eq-box">43/19 = 2 + 1 / (3 + 1 / (1 + 1/4)) &nbsp;→&nbsp; written [2; 3, 1, 4]</div>
+      <p>Notice those numbers ${code('2, 3, 1, 4')} are literally the <strong>quotients from Euclid's GCD algorithm</strong> on ${code('(43, 19)')}!</p>
+      <p>Stop the stack early and simplify back to an ordinary fraction — these are the <strong>convergents</strong>: ${code('2/1 = 2')}, ${code('7/3 ≈ 2.333')}, ${code('9/4 = 2.25')}, ${code('43/19 ≈ 2.263')}. Each convergent is the <em>closest possible</em> approximation with a denominator that small, bouncing above and below the true value.</p>
+      <p class="highlight"><strong>Why cryptanalysts care:</strong> if an RSA public key ${code('e/N')} sits extremely close to a hidden simple fraction ${code('k/d')} (because the secret exponent ${code('d')} was chosen too small), Legendre's theorem guarantees ${code('k/d')} shows up directly in the list of convergents (OP-28 Wiener's attack)!</p>
+    `,
+    rigour: `
+      <p>Every rational ${code('a/b')} has a finite simple continued fraction ${code('[q₀; q₁, …, q_m]')} produced by the Euclidean quotients. Its convergents ${code('hᵢ/kᵢ')} satisfy the recurrence ${code('hᵢ = qᵢ hᵢ₋₁ + hᵢ₋₂')}, ${code('kᵢ = qᵢ kᵢ₋₁ + kᵢ₋₂')} (with ${code('h₋₁ = 1, k₋₁ = 0')}) and alternate above and below ${code('a/b')}.</p>
+      <p><strong>Legendre's theorem:</strong> if ${code('|x − p/q| < 1/(2q²)')} with ${code('gcd(p, q) = 1')}, then ${code('p/q')} is guaranteed to be a convergent of ${code('x')}. In Wiener's RSA attack, ${code('d < N^{1/4}/3')} implies ${code('|e/N − k/d| < 1/(2d²)')}, recovering ${code('d')} in ${code('O(log N)')} steps.</p>
+    `,
+    links: ['gcd', 'pubkey', 'wiener'],
+    sandbox: 'contfrac',
+    checks: [
+      { q: 'Expand 43/19 as a continued fraction [q₀; q₁, q₂, q₃]. What is q₁? (43 = 2·19 + 5, then 19 ÷ 5 = ?)', answer: 3, explain: '19 = 3·5 + 4, so q₁ = 3.' },
+      { q: 'Using [2; 3, 1, 4], what is the numerator of the second convergent 2 + 1/3?', answer: 7, explain: '2 + 1/3 = 7/3.' },
+      { q: 'Which ancient algorithm produces the continued-fraction terms of a/b? (one word)', answer: ['euclid', 'euclidean', "euclid's"], explain: "Euclid's GCD algorithm produces the exact quotients q₀, q₁, … at each division step." }
+    ]
+  },
+
   beyond: {
     id: 'beyond',
     tier: 'FRONTIER',
@@ -673,7 +699,7 @@ export const ACADEMY_ARTICLES = {
   }
 };
 
-export const ACADEMY_ORDER = ['whatis', 'numbers', 'ascii', 'python', 'complexity', 'modn', 'primes', 'gcd', 'modinv', 'modpow', 'crt', 'groups', 'roots', 'probability', 'differences', 'stats', 'hypothesis', 'walshprimer', 'vectors', 'matrices', 'pubkey', 'curves', 'signatures', 'hashes'];
+export const ACADEMY_ORDER = ['whatis', 'numbers', 'ascii', 'python', 'complexity', 'modn', 'primes', 'gcd', 'contfrac', 'modinv', 'modpow', 'crt', 'groups', 'roots', 'probability', 'differences', 'stats', 'hypothesis', 'walshprimer', 'vectors', 'matrices', 'pubkey', 'curves', 'signatures', 'hashes'];
 
 // Which primers (and core codex concepts) each operation builds on — shown as "BEFORE YOU START" in Field Notes.
 export const OP_PREREQS = {
@@ -684,15 +710,18 @@ export const OP_PREREQS = {
   speck: ['numbers', 'rotate', 'mod', 'speck'],
   cbc: ['xor', 'hashes', 'modes'],
   trail: ['probability', 'differences', 'hypothesis', 'speck'],
+  mitm: ['complexity', 'modes', 'mitm'],
   linear: ['probability', 'stats', 'hypothesis', 'walshprimer', 'linear'],
   bsgs: ['modn', 'modpow', 'complexity', 'bsgs'],
   fermat: ['primes', 'roots', 'pubkey', 'rsa'],
+  wiener: ['gcd', 'contfrac', 'pubkey', 'wiener'],
   ecdsa: ['modinv', 'curves', 'signatures', 'ecdsa'],
   timing: ['hashes', 'stats', 'timing'],
   integral: ['xor', 'integral'],
   bayes: ['probability', 'differences', 'hypothesis', 'bayes'],
   pohlig: ['modpow', 'crt', 'groups', 'pohlig'],
   hastad: ['pubkey', 'crt', 'roots', 'hastad'],
+  bleich: ['pubkey', 'hashes', 'bleich'],
   ecc: ['curves', 'crt', 'groups', 'ecc'],
   cpa: ['stats', 'cpa'],
   bellcore: ['primes', 'gcd', 'crt', 'bellcore'],
@@ -713,7 +742,8 @@ export const ACADEMY_OPS = {
   complexity: 'OP-02 · OP-07 · OP-11',
   modn: 'OP-11 · OP-22',
   primes: 'OP-12 · OP-16',
-  gcd: 'OP-12 Fault Line',
+  gcd: 'OP-12 · OP-28',
+  contfrac: 'OP-28 Wiener\'s Fraction',
   modinv: 'OP-17 · OP-23',
   modpow: 'OP-11 · OP-19',
   crt: 'OP-12 · OP-19 · OP-20 · OP-24',
@@ -797,6 +827,7 @@ const ST = {
   signatures: { z2: 8 },
   whatis: { model: 0 },
   hashes: { msg: 'KEY', guess: 'A7F0' },
+  contfrac: { num: 43, den: 19 },
   groups: { p: 7, g: 2 },
   matrices: { A: [2, 1, 1, 3], s: [1, 2], noise: false },
   walshprimer: { n: 4, f: [5, 3, 2, 4, 1, 0, 2, 3] },
@@ -1374,6 +1405,22 @@ export const ACADEMY_SANDBOXES = {
     mount.querySelector('#acHyN').addEventListener('input', e => { const nN = Number(e.target.value); s.obs = Math.round(s.obs / s.N * nN); s.N = nN; redraw(); });
     bindNum(mount, 'acHyObs', x => { s.obs = x; }, redraw, 0, N);
     mount.querySelectorAll('[data-ht]').forEach(btn => btn.addEventListener('click', () => { s.tests = Number(btn.dataset.ht); redraw(); }));
+  },
+
+  contfrac(mount, redraw) {
+    const s = ST.contfrac;
+    const terms = continuedFraction(s.num, s.den);
+    const convs = convergents(terms);
+    const target = s.num / s.den;
+    mount.innerHTML = `
+      <div class="ac-row"><label>NUMERATOR ${numInput('acCfA', s.num, 1, 999999999, 100)}</label><label>DENOMINATOR ${numInput('acCfB', s.den, 1, 999999999, 100)}</label><span class="mono-dim">= ${target.toFixed(6)}</span></div>
+      <div class="eq-box">[${terms[0]}${terms.length > 1 ? '; ' + terms.slice(1).join(', ') : ''}]</div>
+      <table class="ac-table"><tr><th>i</th><th>qᵢ</th><th>convergent hᵢ/kᵢ</th><th>decimal</th><th>|error|</th></tr>
+        ${convs.slice(0, 10).map(([h, k], i) => `<tr><td>${i}</td><td>${terms[i]}</td><td style="color:var(--amber);font-weight:700">${h}/${k}</td><td>${(h / k).toFixed(6)}</td><td>${Math.abs(target - h / k).toExponential(1)}</td></tr>`).join('')}
+      </table>
+      <p class="mono-dim">Watch the error collapse by orders of magnitude whenever a large quotient appears. Try 355 / 113 or 229 / 263!</p>`;
+    bindNum(mount, 'acCfA', v => { s.num = v; }, redraw, 1, 999999999);
+    bindNum(mount, 'acCfB', v => { s.den = v; }, redraw, 1, 999999999);
   }
 };
 

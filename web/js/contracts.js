@@ -1,4 +1,4 @@
-// NULLSPACE // Full 7-Contract Cyberpunk Real-Math Campaign + Daily Zero-Day Bounty
+// NULLSPACE // Full 29-Contract Cyberpunk Real-Math Campaign + Daily Zero-Day Bounty
 // Progression: Book 0 (Elements of Arithmetic) -> Mathemagics -> Book I (Mathematical Foundations)
 // -> Paper 1 (4-Round Speck32/64 Bayes) -> Paper 2 (Seed 79500 FWHT XOR-Convolution).
 
@@ -29,6 +29,9 @@ import {
   buildInvalidCurveProblem,
   buildSatTrailProblem,
   verifyPaper2Theorems,
+  buildMitmProblem,
+  buildWienerProblem,
+  buildBleichenbacherProblem,
   hex2,
   hex4
 } from './crypto.js';
@@ -103,13 +106,18 @@ const C24_ECC = buildInvalidCurveProblem();
 const C25_SAT = buildSatTrailProblem();
 const C26_LEAN = verifyPaper2Theorems();
 
+// OP-27..OP-29: Wave 4 (Meet-in-the-Middle, Wiener small-d RSA, Bleichenbacher PKCS#1 v1.5 oracle)
+const C27_MITM = buildMitmProblem();
+const C28_WIENER = buildWienerProblem();
+const C29_BLEICH = buildBleichenbacherProblem();
+
 export const OPERATIVE_RANKS = [
   { min: 0, title: 'INITIATE', badge: 'CLR-0' },
   { min: 4, title: 'SIGNAL ANALYST', badge: 'CLR-1' },
-  { min: 9, title: 'ARX BREAKER', badge: 'CLR-2' },
-  { min: 14, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
-  { min: 20, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
-  { min: 26, title: 'NULLSPACE SOVEREIGN', badge: 'CLR-Ω' }
+  { min: 10, title: 'ARX BREAKER', badge: 'CLR-2' },
+  { min: 16, title: 'CORPUS SPECIALIST', badge: 'CLR-3' },
+  { min: 22, title: 'RESEARCH AUDITOR', badge: 'CLR-4' },
+  { min: 29, title: 'NULLSPACE SOVEREIGN', badge: 'CLR-Ω' }
 ];
 
 export const CONTRACTS = {
@@ -319,7 +327,7 @@ oracle.submit(k0)
     rewardModule: 'DIFFERENTIAL SKYLINE RADAR',
     sourceTag: 'PAPER 1 · REAL 2-ROUND SPECK32/64 ATTACK',
     briefing: 'Gate 02 runs 2 rounds of Speck32/64. Cold-boot telemetry recovered the low 9 bits of k₁ (0x118) and showed its top 2 bits are zero—leaving 5 unknown bits = 32 candidate towers. Fire chosen pairs (Δx₀ = 0x0040) to isolate the lone 100% spire.',
-    intelDrop: 'SUBKEY k₁ = 0x2B18 ISOLATED: You bypassed the sealed middle round using real differential cryptanalysis. Next: a Mirror Tower S-box relay where you can only listen—no chosen pairs allowed.',
+    intelDrop: 'SUBKEY k₁ = 0x2B18 ISOLATED: You bypassed the sealed middle round using real differential cryptanalysis. Next: the Gate 02 annex, where a legacy HSM encrypts everything twice and calls it a 24-bit key.',
     data: { k0: C5_K0, lowMask: C5_LOW_MASK, secretSlice: C5_SECRET_SLICE, secretK1: C5_K1, pairs: C5_PAIRS },
     objective: 'Fire chosen pairs (Δx₀ = 0x0040) at the 2-round Speck32/64 vault, unwind Round 2 across 32 towers, and lock the lone 100% spike.',
     paperTitle: 'PREPRINT 04-D // 2-ROUND DIFFERENTIAL KEY RECOVERY',
@@ -924,6 +932,68 @@ oracle.submit(secret)
     }
   },
 
+  mitm: {
+    id: 'mitm',
+    act: 'ACT 05C // DOUBLE ENCRYPTION',
+    code: 'OP-27',
+    shortName: 'Meet-in-Middle',
+    name: 'MEET IN THE MIDDLE',
+    district: 'GATE 02 ANNEX · LEGACY HSM',
+    broker: 'ACADEMIC CORPUS // DIFFIE–HELLMAN 1977',
+    rewardModule: 'MIDDLE-VALUE COLLISION TABLE',
+    sourceTag: 'PILLAR I · MEET-IN-THE-MIDDLE ON DOUBLE ENCRYPTION',
+    briefing: 'The Gate 02 annex "upgraded" its 12-bit NANO16 block cipher by encrypting twice with two independent keys: C = E_k2(E_k1(P)). On paper that is a 24-bit key—16.7 million combinations. You hold two known plaintext/ciphertext pairs. Build a table from the front, sweep from the back, meet in the middle—and use the second pair to unmask the impostors.',
+    intelDrop: 'KEYS k₁ = 0x5A3, k₂ = 0xC17 RECOVERED WITH 2 × 4,096 CIPHER CALLS (PLUS 506 TO FILTER) INSTEAD OF 16.7 MILLION: Double encryption only doubles the work (2·2¹² calls plus a table)—it does not square it. That is why DES was replaced by Triple-DES, never Double-DES. Next: a Mirror Tower S-box relay where you can only listen—no chosen pairs allowed.',
+    data: C27_MITM,
+    objective: 'Encrypt P₁ under all 4,096 k₁ (forward table), decrypt C₁ under all 4,096 k₂ (backward sweep), collect the middle-value collisions, predict how many are flukes, then keep only the key pair that also maps P₂ → C₂.',
+    paperTitle: 'PREPRINT 27-M // MEET-IN-THE-MIDDLE ON DOUBLE ENCRYPTION',
+    paperFieldNotes: `
+      <h3>Two Locks in a Row Are Not Twice as Strong</h3>
+      <p>NANO16 is a real (tiny) ARX block cipher: 16-bit blocks, 12-bit keys, 6 Speck-style rounds. Encrypting twice with keys <code>k₁, k₂</code> looks like a 24-bit key, so brute force would try all <code>2²⁴ ≈ 16.7 million</code> pairs.</p>
+      <p>But the middle value is visible from <strong>both ends</strong>: <code>X = E_k1(P₁)</code> and also <code>X = D_k2(C₁)</code>. So encrypt <code>P₁</code> under every <code>k₁</code> and store the results (4,096 entries), then decrypt <code>C₁</code> under every <code>k₂</code> and look each result up in the table. Every hit is a candidate key pair—<button class="codex-link" data-codex="mitm">meet in the middle</button>.</p>
+      <p class="highlight"><strong>The catch:</strong> 2²⁴ key pairs squeezed into only 2¹⁶ possible ciphertexts means about <code>2²⁴ / 2¹⁶ = 256</code> pairs map <code>P₁ → C₁</code> by pure coincidence. One known pair cannot tell them apart. A <strong>second</strong> pair <code>(P₂, C₂)</code> leaves a false pair only with probability 2⁻¹⁶ each—so exactly one survivor.</p>
+    `,
+    paperRigour: `
+      <h3>Meet-in-the-Middle (Diffie–Hellman 1977; Merkle–Hellman 1981)</h3>
+      <p>For double encryption <code>C = E_k2(E_k1(P))</code> with <code>κ</code>-bit keys and <code>n</code>-bit blocks, build <code>T = {E_k1(P₁) ↦ k₁}</code> (<code>2^κ</code> encryptions, <code>2^κ</code> memory), then for every <code>k₂</code> test <code>D_k2(C₁) ∈ T</code> (<code>2^κ</code> decryptions):</p>
+      <div class="eq-box">time ≈ 2·2^κ = 2¹³ &nbsp;|&nbsp; memory 2^κ = 2¹² &nbsp;|&nbsp; false candidates ≈ 2^{2κ−n} = 2⁸ = 256</div>
+      <p>Each extra known pair divides the expected false candidates by <code>2ⁿ</code>; <code>⌈2κ/n⌉ = 2</code> pairs suffice here. Against 2-key Triple-DES the same idea gives roughly <code>2¹¹²</code> work instead of <code>2¹⁶⁸</code>.</p>
+    `,
+    marginNote: '"Brute force asks: which of 16.7 million key pairs? The middle asks: which of 4,096 front keys meets which of 4,096 back keys? Same answer, two thousand times less work." — V.',
+    starterPython: `# Real Python 3 — Meet-in-the-Middle on double NANO16 encryption (OP-27!)
+# Available: P1, C1, P2, C2 (16-bit blocks), nano_enc(p, k), nano_dec(c, k) (12-bit keys), oracle.submit(k1, k2)
+
+# 1. Forward table: encrypt P1 under every k1, filed by its middle value
+fwd = {}
+for k1 in range(4096):
+    m = nano_enc(P1, k1)
+    if m in fwd:
+        fwd[m].append(k1)
+    else:
+        fwd[m] = [k1]
+
+# 2. Backward sweep: decrypt C1 under every k2 and look the middle value up
+cands = []
+for k2 in range(4096):
+    m = nano_dec(C1, k2)
+    if m in fwd:
+        for k1 in fwd[m]:
+            cands.append([k1, k2])
+print("PAIR-1 COLLISIONS:", len(cands), "(expected 2**24 / 2**16 =", 2 ** 24 // 2 ** 16, ")")
+
+# 3. The second known pair eliminates the false positives
+for k1, k2 in cands:
+    if nano_enc(nano_enc(P2, k1), k2) == C2:
+        print("SURVIVOR: k1 =", hex(k1), "k2 =", hex(k2))
+        oracle.submit(k1, k2)
+`,
+    benchmarks: {
+      queries: { label: 'CIPHER CALLS', bars: [92, 46, 24, 14, 9, 5], ideal: 4300 },
+      ops: { label: 'OPS', bars: [40, 86, 66, 34, 18, 10], ideal: 8200 },
+      lines: { label: 'FOOTPRINT', bars: [42, 88, 62, 30, 16, 8], ideal: 18 }
+    }
+  },
+
   fermat: {
     id: 'fermat',
     act: 'ACT 06B // RSA ALGEBRAIC FLAW',
@@ -935,7 +1005,7 @@ oracle.submit(secret)
     rewardModule: 'FERMAT SQUARE DIFFERENCER',
     sourceTag: 'PILLAR II · FERMAT RSA FACTORIZATION',
     briefing: 'A broken hardware RNG generated an RSA modulus N = 1,002,038,881 using two primes p and q that sit dangerously close together. Use Fermat\'s difference of squares (N = a² - b²) to factor N in milliseconds!',
-    intelDrop: 'RSA MODULUS FACTORED: 31,643 × 31,667 = 1,002,038,881 on the very first step above √N! Real RSA requires primes separated by a large random gap. The CA\'s sister service—an off-ledger crypto wallet—has its own randomness problem.',
+    intelDrop: 'RSA MODULUS FACTORED: 31,643 × 31,667 = 1,002,038,881 on the very first step above √N! Real RSA requires primes separated by a large random gap. The same CA\'s smartcard signer cut a different corner: a private exponent far too small for its modulus.',
     data: C16_FERMAT,
     objective: 'Start at a = ⌈√N⌉ and increment if needed until b² = a² − N is a perfect square (here the very first try works, because the primes are extremely close), then cleave N into p = a − b and q = a + b.',
     paperTitle: 'PREPRINT 16-R // FERMAT FACTORIZATION OF CLOSE PRIMES',
@@ -973,6 +1043,73 @@ while True:
       queries: { label: 'STEPS', bars: [95, 36, 18, 10, 6, 4], ideal: 1 },
       ops: { label: 'OPS', bars: [92, 48, 24, 14, 10, 6], ideal: 12 },
       lines: { label: 'FOOTPRINT', bars: [42, 90, 60, 30, 14, 8], ideal: 12 }
+    }
+  },
+
+  wiener: {
+    id: 'wiener',
+    act: 'ACT 06C // SMALL PRIVATE EXPONENT',
+    code: 'OP-28',
+    shortName: 'Wiener d',
+    name: 'WIENER\'S FRACTION',
+    district: 'VAULT CA · SMARTCARD SIGNER',
+    broker: 'ACADEMIC CORPUS // WIENER 1990',
+    rewardModule: 'CONTINUED-FRACTION LENS',
+    sourceTag: 'PILLAR II · WIENER SMALL-d RSA ATTACK',
+    briefing: 'The CA\'s smartcard signer wanted fast signatures, so it chose a tiny private exponent d—leaving a huge public e = 1,276,673,976,727 for N = 1,466,226,271,669. Wiener (1990): when d < N^¼/3, the fraction k/d appears among the continued-fraction convergents of e/N. Step through them, test each candidate φ, and find the one whose quadratic has whole-number roots p and q.',
+    intelDrop: 'PRIVATE EXPONENT d = 263 EXPOSED — N = 1,048,601 × 1,398,269: convergent #7 of e/N was k/d = 229/263, the first whose quadratic splits over the integers. A small d is never a free speed-up; real signers keep d full-size and speed up with CRT instead. The CA\'s sister service—an off-ledger crypto wallet—has its own randomness problem.',
+    data: C28_WIENER,
+    objective: 'Expand e/N as a continued fraction and test each convergent k/d: φ = (e·d − 1)/k must be a whole number just below N, and x² − (N − φ + 1)·x + N must have integer roots. Claim the convergent where √Δ is exact, then enter p.',
+    paperTitle: 'PREPRINT 28-W // WIENER: CRYPTANALYSIS OF SHORT RSA SECRET EXPONENTS',
+    paperFieldNotes: `
+      <h3>A Fraction That Gives Away the Key</h3>
+      <p>RSA keys satisfy <code>e·d = 1 + k·φ(N)</code> for some whole number <code>k</code>. Divide by <code>d·N</code> and, because <code>φ(N) ≈ N</code>:</p>
+      <div class="eq-box">e / N ≈ k / d</div>
+      <p>The public fraction <code>e/N</code> is an extremely close approximation of the secret fraction <code>k/d</code>. The best approximations of any fraction are its <button class="codex-link" data-codex="contfrac">continued-fraction convergents</button>—and when <code>d</code> is small, <code>k/d</code> is guaranteed to be one of them (<button class="codex-link" data-codex="wiener">Wiener's theorem</button>).</p>
+      <p class="highlight"><strong>Test each convergent:</strong> <code>φ = (e·d − 1)/k</code> must be a whole number just below <code>N</code>. Then <code>p + q = N − φ + 1 = s</code> and <code>p·q = N</code>, so <code>p, q</code> are the roots of <code>x² − s·x + N</code>. Integer roots exist exactly when <code>Δ = s² − 4N</code> is a perfect square: <code>p = (s − √Δ)/2</code>.</p>
+    `,
+    paperRigour: `
+      <h3>Theorem (Wiener 1990) — Short Secret Exponents</h3>
+      <p>Let <code>N = pq</code> with <code>q &lt; p &lt; 2q</code>, and <code>ed ≡ 1 (mod φ(N))</code> with <code>d &lt; N^{1/4}/3</code>. Then <code>|e/N − k/d| &lt; 1/(2d²)</code>, so by Legendre's theorem <code>k/d</code> is a convergent of the continued fraction of <code>e/N</code>.</p>
+      <div class="eq-box">e/N = [0; 1, 6, 1, 2, 1, 3, 2, 9, …] &nbsp;→&nbsp; 0/1, 1/1, 6/7, 7/8, 20/23, 27/31, 101/116, <strong>229/263</strong>, …</div>
+      <p>Only <code>O(log N)</code> convergents exist, so the attack is polynomial-time. Boneh–Durfee (1999) push the bound to <code>d &lt; N^{0.292}</code> with lattices (Coppersmith's method).</p>
+    `,
+    marginNote: '"Euclid\'s algorithm, the one you used for gcd, is secretly a continued-fraction machine. Feed it e and N and it coughs up the private key." — V.',
+    starterPython: `# Real Python 3 — Wiener's Continued-Fraction Attack on small-d RSA (OP-28!)
+# Available: N, e, isqrt(n), oracle.submit(d, p)
+
+# 1. Continued fraction of e/N (Euclid's algorithm, keeping the quotients)
+terms = []
+a, b = e, N
+while b != 0:
+    terms.append(a // b)
+    a, b = b, a % b
+
+# 2. Walk the convergents k/d and test each one
+h0, h1 = 1, terms[0]
+k0, k1 = 0, 1
+for i in range(1, len(terms)):
+    h0, h1 = h1, terms[i] * h1 + h0
+    k0, k1 = k1, terms[i] * k1 + k0
+    k, d = h1, k1
+    if (e * d - 1) % k != 0:
+        continue
+    phi = (e * d - 1) // k
+    if phi >= N or phi < N - 3 * isqrt(N):
+        continue          # a real phi(N) sits just below N
+    s = N - phi + 1       # = p + q
+    disc = s * s - 4 * N  # = (q - p)^2
+    r = isqrt(disc)
+    if disc >= 0 and r * r == disc:
+        p = (s - r) // 2
+        print("CONVERGENT", i, ": k/d =", k, "/", d, "-> p =", p, "q =", (s + r) // 2)
+        oracle.submit(d, p)
+        break
+`,
+    benchmarks: {
+      queries: { label: 'CONVERGENTS', bars: [90, 52, 28, 16, 10, 6], ideal: 8 },
+      ops: { label: 'OPS', bars: [88, 54, 30, 18, 10, 6], ideal: 60 },
+      lines: { label: 'FOOTPRINT', bars: [40, 86, 66, 34, 18, 8], ideal: 24 }
     }
   },
 
@@ -1135,7 +1272,7 @@ oracle.submit(x)
     rewardModule: 'CRT CUBE-ROOT PRISM',
     sourceTag: 'PILLAR II · HÅSTAD BROADCAST RSA ATTACK',
     briefing: 'Syndicate command sent the SAME unpadded numeric dispatch M to 3 regional relays using public exponent e = 3 across distinct RSA moduli N₁=1927, N₂=3127, N₃=5893. Combine all 3 ciphertexts via CRT to reconstruct exact M³ and take its integer cube root—without factoring ANY modulus!',
-    intelDrop: 'DISPATCH M = 1,337 RECOVERED WITHOUT FACTORING A SINGLE RSA KEY: Textbook RSA with e = 3 and no randomized OAEP padding collapses under broadcast. Next: an ECDH handshake node that never checks whether your point is actually on its curve.',
+    intelDrop: 'DISPATCH M = 1,337 RECOVERED WITHOUT FACTORING A SINGLE RSA KEY: Textbook RSA with e = 3 and no randomized OAEP padding collapses under broadcast. The relay\'s TLS terminator does pad (PKCS#1 v1.5)—and then tells you whether it liked the padding.',
     data: C20_HASTAD,
     objective: 'Recombine (c₁ mod N₁), (c₂ mod N₂), (c₃ mod N₃) via CRT to obtain C = M³ < N₁N₂N₃, then compute exact integer cube root M = icbrt(C).',
     paperTitle: 'PREPRINT 20-H // HÅSTAD BROADCAST ATTACK ON TEXTBOOK RSA',
@@ -1164,6 +1301,79 @@ oracle.submit(M)
       queries: { label: 'CIPHERS', bars: [95, 36, 18, 10, 6, 4], ideal: 3 },
       ops: { label: 'OPS', bars: [92, 48, 24, 14, 10, 6], ideal: 6 },
       lines: { label: 'FOOTPRINT', bars: [55, 92, 58, 28, 14, 8], ideal: 4 }
+    }
+  },
+
+  bleich: {
+    id: 'bleich',
+    act: 'ACT 12C // RSA PADDING ORACLE',
+    code: 'OP-29',
+    shortName: 'Bleichenbacher',
+    name: 'MILLION MESSAGE ORACLE',
+    district: 'ORBITAL COMMS · TLS-RSA TERMINATOR',
+    broker: 'ACADEMIC CORPUS // BLEICHENBACHER 1998',
+    rewardModule: 'PKCS#1 INTERVAL VISE',
+    sourceTag: 'PILLAR II · BLEICHENBACHER PKCS#1 v1.5 ORACLE',
+    briefing: 'The orbital relay terminates TLS-RSA (PKCS#1 v1.5, e = 65537) on a 42-bit modulus n = 5,497,642,549,571—and answers every handshake with one tell-tale bit: does the decrypted block start 00 02? Multiply the captured ciphertext c by sᵉ, ask, and every "yes" squeezes the interval [a, b] that must contain the plaintext. Shrink it to a single number, then read the message.',
+    intelDrop: 'BLOCK 00 02 5C 00 4F 4B → "OK" RECOVERED IN 689 ORACLE QUERIES: one padding bit per query is enough to decrypt RSA without the key (Bleichenbacher 1998; reborn as ROBOT in 2017). Real fixes: RSA-OAEP, constant-time unpadding, or no RSA key exchange at all. Next: an ECDH handshake node that never checks whether your point is actually on its curve.',
+    data: C29_BLEICH,
+    objective: 'Find conforming multipliers s (the oracle says 00 02), narrow M = [a, b] with each one (step 3), repeat until a = b, then decode the 6-byte block 00 02 | PS | 00 | message and submit the message.',
+    paperTitle: 'PREPRINT 29-B // BLEICHENBACHER CHOSEN-CIPHERTEXT ATTACK ON PKCS#1 v1.5',
+    paperFieldNotes: `
+      <h3>One Bit per Query Decrypts RSA</h3>
+      <p>RSA is <strong>multiplicative</strong>: <code>(c · sᵉ)ᵈ ≡ m · s (mod n)</code>. So without the key you can ask the server to decrypt <code>m·s</code> for any <code>s</code> you like. The server only says whether the result is <em>PKCS#1-conforming</em>—whether its 6-byte block starts <code>00 02</code>, i.e. <code>2B ≤ m·s mod n &lt; 3B</code> with <code>B = 2³²</code>.</p>
+      <p>Every "yes" is an equation: <code>2B ≤ m·s − r·n ≤ 3B − 1</code> for some whole <code>r</code>. Divide by <code>s</code> and you get a new, narrower window for <code>m</code>. That is the <button class="codex-link" data-codex="bleich">Bleichenbacher</button> loop: <strong>find s (step 2) → narrow [a, b] (step 3)</strong>.</p>
+      <p class="highlight"><strong>Doubling trick:</strong> once one interval is left, step 2c picks the next <code>s</code> about twice as large, so each round roughly halves <code>[a, b]</code>. Here the very first "yes" (after 660 tries) shrinks 2³² candidates to about 4 million; 20 more rounds of a few queries each pin <code>m</code> exactly.</p>
+    `,
+    paperRigour: `
+      <h3>Bleichenbacher (CRYPTO 1998) — Adaptive Chosen-Ciphertext Attack</h3>
+      <p>Start with <code>M₀ = {[2B, 3B − 1]}</code>. Step 2a: smallest <code>s₁ ≥ n/(3B)</code> with <code>c·s₁ᵉ</code> conforming. Step 2b (several intervals): next conforming <code>s &gt; sᵢ₋₁</code>. Step 2c (one interval <code>[a, b]</code>): <code>r ≥ 2(b·sᵢ₋₁ − 2B)/n</code>, <code>(2B + rn)/b ≤ s &lt; (3B + rn)/a</code>. Step 3:</p>
+      <div class="eq-box">Mᵢ = ⋃ [ max(a, ⌈(2B + rn)/s⌉), min(b, ⌊(3B − 1 + rn)/s⌋) ] &nbsp;for &nbsp;(a·s − 3B + 1)/n ≤ r ≤ (b·s − 2B)/n</div>
+      <p>Here the oracle is the textbook "first two bytes" check on a 6-byte modulus (real PKCS#1 also needs ≥ 8 padding bytes and a 00 separator). Real 2048-bit attacks need from thousands to millions of queries depending on how strict the oracle is—hence "the million message attack".</p>
+    `,
+    marginNote: '"You never saw d. You only learned, 689 times, whether a block started with 00 02. Error messages are part of the cipher." — V.',
+    starterPython: `# Real Python 3 — Bleichenbacher 1998 PKCS#1 v1.5 padding oracle (OP-29!)
+# Available: n, e, c, k (modulus bytes), oracle.conforming(s), oracle.queries(), oracle.submit(m),
+#            bb_narrow(M, s, n, B), bb_r_min(a, b, s, n, B), bb_s_window(a, b, r, n, B)
+# (the bb_* helpers do the ~80-bit products like r*n and a*s with exact big integers)
+
+B = 2 ** (8 * (k - 2))
+M = [[2 * B, 3 * B - 1]]        # conforming m starts 00 02  ->  2B <= m < 3B
+
+# Step 2a: smallest s >= n/(3B) such that c * s^e still decrypts to 00 02 ...
+s = (n + 3 * B - 1) // (3 * B)
+while not oracle.conforming(s):
+    s += 1
+M = bb_narrow(M, s, n, B)       # Step 3
+
+# Steps 2b / 2c + 3 until a single value is left
+while len(M) > 1 or M[0][0] != M[0][1]:
+    if len(M) > 1:
+        s += 1
+        while not oracle.conforming(s):
+            s += 1
+    else:
+        a, b = M[0]
+        r = bb_r_min(a, b, s, n, B)
+        found = False
+        while not found:
+            lo, hi = bb_s_window(a, b, r, n, B)
+            for t in range(lo, hi + 1):
+                if oracle.conforming(t):
+                    s = t
+                    found = True
+                    break
+            r += 1
+    M = bb_narrow(M, s, n, B)
+
+m = M[0][0]
+print("m =", m, "-> last two bytes:", chr(m // 256 % 256) + chr(m % 256), "|", oracle.queries(), "oracle queries")
+oracle.submit(m)
+`,
+    benchmarks: {
+      queries: { label: 'ORACLE QUERIES', bars: [86, 58, 32, 18, 10, 6], ideal: 400 },
+      ops: { label: 'OPS', bars: [44, 86, 64, 32, 16, 8], ideal: 800 },
+      lines: { label: 'FOOTPRINT', bars: [38, 84, 70, 36, 18, 8], ideal: 27 }
     }
   },
 
@@ -1510,7 +1720,7 @@ oracle.submit_qed(t1, t2, t3)
   }
 };
 
-export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'linear', 'bsgs', 'fermat', 'ecdsa', 'timing', 'integral', 'bayes', 'pohlig', 'hastad', 'ecc', 'cpa', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean'];
+export const CONTRACT_ORDER = ['xor', 'stream', 'carry', 'ecb', 'speck', 'cbc', 'trail', 'mitm', 'linear', 'bsgs', 'fermat', 'wiener', 'ecdsa', 'timing', 'integral', 'bayes', 'pohlig', 'hastad', 'bleich', 'ecc', 'cpa', 'bellcore', 'lattice', 'lwe', 'hnp', 'sattrail', 'walsh', 'audit', 'lean'];
 
 export function buildDailyContract(dateStr) {
   const b = generateDailyBounty(dateStr);

@@ -237,6 +237,9 @@ export class VaultScene3D {
     this.eccGroup = this.buildEccAssembly();
     this.satGroup = this.buildSatTrailAssembly();
     this.leanGroup = this.buildLeanAssembly();
+    this.mitmGroup = this.buildMitmAssembly();
+    this.wienerGroup = this.buildWienerAssembly();
+    this.bleichGroup = this.buildBleichAssembly();
 
     this.rootGroup.add(
       this.xorGroup,
@@ -263,7 +266,10 @@ export class VaultScene3D {
       this.hnpGroup,
       this.eccGroup,
       this.satGroup,
-      this.leanGroup
+      this.leanGroup,
+      this.mitmGroup,
+      this.wienerGroup,
+      this.bleichGroup
     );
   }
 
@@ -1613,6 +1619,118 @@ export class VaultScene3D {
     return group;
   }
 
+  // 26. OP-27 MEET IN THE MIDDLE — twin opposing cipher funnels meeting at a middle-state collision prism
+  buildMitmAssembly() {
+    const group = new THREE.Group();
+    const coneGeo = new THREE.ConeGeometry(0.92, 1.8, 6, 1, true);
+    this.mitmLeft = new THREE.Mesh(
+      coneGeo,
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, wireframe: true, transparent: true, opacity: 0.58 })
+    );
+    this.mitmLeft.position.set(-1.6, 0, 0);
+    this.mitmLeft.rotation.z = -Math.PI / 2;
+
+    this.mitmRight = new THREE.Mesh(
+      coneGeo,
+      new THREE.MeshBasicMaterial({ color: COL_AMBER, wireframe: true, transparent: true, opacity: 0.58 })
+    );
+    this.mitmRight.position.set(1.6, 0, 0);
+    this.mitmRight.rotation.z = Math.PI / 2;
+
+    const coreGeo = new THREE.OctahedronGeometry(0.68, 0);
+    this.mitmCore = new THREE.Mesh(
+      coreGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x0a1728, emissive: COL_CYAN, emissiveIntensity: 0.45, roughness: 0.14, metalness: 0.85, flatShading: true })
+    );
+    this.mitmCoreWire = new THREE.LineSegments(
+      new THREE.WireframeGeometry(coreGeo),
+      new THREE.LineBasicMaterial({ color: COL_AMBER, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+    );
+    this.mitmCore.add(this.mitmCoreWire);
+
+    this.mitmRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.025, 10, 56),
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending })
+    );
+    this.mitmRing.rotation.y = Math.PI / 2;
+
+    const lblL = createHologramPlaque('E_k1(P₁) →', '#00F0FF', 1.18);
+    lblL.position.set(-1.75, 1.2, 0);
+    const lblR = createHologramPlaque('← D_k2(C₁)', '#FFB020', 1.18);
+    lblR.position.set(1.75, 1.2, 0);
+    this.mitmPlaque = createHologramPlaque('DOUBLE NANO16 · MEET IN THE MIDDLE', '#00F0FF', 2.65);
+    this.mitmPlaque.position.set(0, -1.78, 0);
+    group.add(this.mitmLeft, this.mitmRight, this.mitmCore, this.mitmRing, lblL, lblR, this.mitmPlaque);
+    return group;
+  }
+
+  // 27. OP-28 WIENER'S FRACTION — continued-fraction convergent rings tightening onto the e/N axis
+  buildWienerAssembly() {
+    const group = new THREE.Group();
+    const axis = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 4.6, 12),
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.6 })
+    );
+    axis.rotation.z = Math.PI / 2;
+    group.add(axis);
+
+    this.wienerRings = [];
+    for (let i = 0; i < 9; i++) {
+      const r = 1.45 - i * 0.125;
+      const x = -2.0 + i * 0.5;
+      const mesh = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.032, 10, 36),
+        new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending })
+      );
+      mesh.position.set(x, (i % 2 === 0 ? 1 : -1) * Math.max(0.04, 0.48 - i * 0.06), 0);
+      mesh.rotation.y = Math.PI / 2;
+      group.add(mesh);
+      this.wienerRings.push(mesh);
+    }
+
+    this.wienerPlaque = createHologramPlaque('CONVERGENTS OF e/N → k/d', '#00F0FF', 2.55);
+    this.wienerPlaque.position.set(0, -1.8, 0);
+    group.add(this.wienerPlaque);
+    return group;
+  }
+
+  // 28. OP-29 BLEICHENBACHER ORACLE — holographic RSA interval vise [a, b]
+  buildBleichAssembly() {
+    const group = new THREE.Group();
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 0.07, 0.14),
+      new THREE.MeshBasicMaterial({ color: COL_SLATE, transparent: true, opacity: 0.55 })
+    );
+    group.add(rail);
+
+    const jawGeo = new THREE.BoxGeometry(0.18, 1.9, 0.52);
+    this.bleichJawA = new THREE.Mesh(
+      jawGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x091626, emissive: COL_CYAN, emissiveIntensity: 0.75, roughness: 0.18, metalness: 0.85 })
+    );
+    this.bleichJawB = new THREE.Mesh(
+      jawGeo,
+      new THREE.MeshPhysicalMaterial({ color: 0x091626, emissive: COL_AMBER, emissiveIntensity: 0.75, roughness: 0.18, metalness: 0.85 })
+    );
+    this.bleichJawA.position.set(-2.1, 0, 0);
+    this.bleichJawB.position.set(2.1, 0, 0);
+
+    this.bleichSpan = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.42, 0.28),
+      new THREE.MeshBasicMaterial({ color: COL_CYAN, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending })
+    );
+
+    this.bleichCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.32, 0),
+      new THREE.MeshPhysicalMaterial({ color: 0x081624, emissive: COL_EMERALD, emissiveIntensity: 0.9, roughness: 0.1, metalness: 0.85 })
+    );
+
+    this.bleichPlaque = createHologramPlaque('PKCS#1 v1.5 INTERVAL VISE [2B, 3B−1]', '#00F0FF', 2.7);
+    this.bleichPlaque.position.set(0, -1.78, 0);
+    group.add(this.bleichJawA, this.bleichJawB, this.bleichSpan, this.bleichCore, this.bleichPlaque);
+    return group;
+  }
+
   // ===========================================================================
   // PUBLIC STATE UPDATES
   // ===========================================================================
@@ -1643,6 +1761,9 @@ export class VaultScene3D {
     this.eccGroup.visible = mode === 'ecc';
     this.satGroup.visible = mode === 'sattrail';
     this.leanGroup.visible = mode === 'lean';
+    this.mitmGroup.visible = mode === 'mitm';
+    this.wienerGroup.visible = mode === 'wiener';
+    this.bleichGroup.visible = mode === 'bleich';
     this.breached = false;
     this.breachPulse = 0;
 
@@ -1652,7 +1773,7 @@ export class VaultScene3D {
       this.targetYaw = 0.1; this.targetPitch = 0.18; this.distance = 7.1;
     } else if (mode === 'trail') {
       this.targetYaw = 0.0; this.targetPitch = 0.34; this.distance = 7.6;
-    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral' || mode === 'timing' || mode === 'sattrail' || mode === 'lean') {
+    } else if (mode === 'stream' || mode === 'bellcore' || mode === 'fermat' || mode === 'cbc' || mode === 'integral' || mode === 'timing' || mode === 'sattrail' || mode === 'lean' || mode === 'mitm' || mode === 'wiener' || mode === 'bleich') {
       this.targetYaw = 0.16; this.targetPitch = 0.2; this.distance = 7.5;
     } else if (mode === 'ecb') {
       this.targetYaw = 0.12; this.targetPitch = 0.14; this.distance = 6.9;
@@ -2337,6 +2458,59 @@ export class VaultScene3D {
     );
   }
 
+  updateMitmVisuals(stage, candCount, breached) {
+    this.breached = breached;
+    const col = breached ? COL_EMERALD : stage >= 2 ? COL_AMBER : COL_CYAN;
+    this.coreGlow.material.color.setHex(col);
+    this.mitmCore.material.emissive.setHex(col);
+    this.mitmCore.material.emissiveIntensity = breached ? 1.15 : 0.4 + stage * 0.22;
+    this.mitmRing.material.color.setHex(col);
+    const lbl = breached
+      ? 'UNIQUE SURVIVOR (0x5A3, 0xC17) ✓'
+      : stage === 3 ? 'PAIR-2 FILTER READY · LOCK SURVIVOR'
+      : stage === 2 ? `${candCount} PAIR-1 COLLISIONS · NEED PAIR 2`
+      : stage === 1 ? '4,096 FORWARD STATES INDEXED'
+      : 'DOUBLE NANO16 · MEET IN THE MIDDLE';
+    updateHologramPlaque(this.mitmPlaque, lbl, breached ? '#10B981' : stage >= 2 ? '#FFB020' : '#00F0FF');
+  }
+
+  updateWienerVisuals(expanded, pickedIdx, hitIdx, breached) {
+    this.breached = breached;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : expanded ? COL_AMBER : COL_CYAN);
+    this.wienerRings.forEach((ring, i) => {
+      const isHit = breached && i === hitIdx;
+      const isPicked = pickedIdx === i;
+      const col = isHit ? COL_EMERALD : isPicked ? COL_AMBER : COL_CYAN;
+      ring.material.color.setHex(col);
+      ring.material.opacity = isHit || isPicked ? 0.95 : expanded ? 0.5 : 0.25;
+      ring.scale.setScalar(isHit || isPicked ? 1.12 : 1.0);
+    });
+    updateHologramPlaque(
+      this.wienerPlaque,
+      breached ? 'CONVERGENT #7: 229/263 → p = 1,048,601 ✓' : expanded ? 'INSPECT rem=0 CONVERGENTS FOR EXACT √Δ' : 'CONVERGENTS OF e/N → k/d',
+      breached ? '#10B981' : expanded ? '#FFB020' : '#00F0FF'
+    );
+  }
+
+  updateBleichVisuals(width, maxWidth, rounds, queries, breached) {
+    this.breached = breached;
+    const logFrac = width <= 1 ? 0 : Math.min(1, Math.log2(Math.max(1, width)) / Math.log2(Math.max(2, maxWidth)));
+    const half = 0.22 + logFrac * 1.9;
+    this.bleichJawA.userData.targetX = -half;
+    this.bleichJawB.userData.targetX = half;
+    const col = breached || width <= 1 ? COL_EMERALD : rounds > 0 ? COL_AMBER : COL_CYAN;
+    this.coreGlow.material.color.setHex(col);
+    this.bleichSpan.material.color.setHex(col);
+    this.bleichJawA.material.emissive.setHex(breached ? COL_EMERALD : COL_CYAN);
+    this.bleichJawB.material.emissive.setHex(breached ? COL_EMERALD : COL_AMBER);
+    const lbl = breached
+      ? 'BLOCK 00 02 5C 00 4F 4B → "OK" ✓'
+      : width <= 1 ? `PINNED TO 1 VALUE (${queries} QUERIES) · DECODE ASCII`
+      : rounds > 0 ? `ROUND ${rounds} · WIDTH ${width.toLocaleString()} · ${queries} QUERIES`
+      : 'PKCS#1 v1.5 INTERVAL VISE [2B, 3B−1]';
+    updateHologramPlaque(this.bleichPlaque, lbl, breached || width <= 1 ? '#10B981' : rounds > 0 ? '#FFB020' : '#00F0FF');
+  }
+
   resetCamera() {
     this.setMode(this.mode);
   }
@@ -2755,6 +2929,25 @@ export class VaultScene3D {
         c.mesh.rotation.y = this.time * (0.55 + idx * 0.15);
         c.mesh.rotation.x = Math.sin(this.time * 0.6 + idx) * 0.3;
       });
+    } else if (this.mode === 'mitm') {
+      this.mitmLeft.rotation.x = this.time * 0.55;
+      this.mitmRight.rotation.x = -this.time * 0.55;
+      this.mitmCore.rotation.y = this.time * 0.9;
+      this.mitmCore.rotation.x = this.time * 0.45;
+      this.mitmRing.rotation.x = this.time * 0.7;
+    } else if (this.mode === 'wiener') {
+      this.wienerRings.forEach((r, idx) => {
+        r.rotation.x = this.time * (0.35 + idx * 0.06) * (idx % 2 === 0 ? 1 : -1);
+      });
+    } else if (this.mode === 'bleich') {
+      const txA = this.bleichJawA.userData.targetX ?? -2.1;
+      const txB = this.bleichJawB.userData.targetX ?? 2.1;
+      this.bleichJawA.position.x += (txA - this.bleichJawA.position.x) * 0.14;
+      this.bleichJawB.position.x += (txB - this.bleichJawB.position.x) * 0.14;
+      const spanW = Math.max(0.12, this.bleichJawB.position.x - this.bleichJawA.position.x);
+      this.bleichSpan.scale.x = spanW / 4.2;
+      this.bleichCore.rotation.y = this.time * 1.1;
+      this.bleichCore.rotation.x = this.time * 0.6;
     }
 
     this.renderer.render(this.scene, this.camera);

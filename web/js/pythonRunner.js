@@ -3,7 +3,7 @@
 // write 100% real transferable Python with instant mobile performance.
 // (Designed to share the exact same `oracle` & `speck32_*` API with a lazy-loaded MicroPython WASM worker in Phase 2.)
 
-import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd, crtCombine, icbrt, centeredMod, lllReduce, ecAdd, ecMul, xdpAddWeight16 } from './crypto.js';
+import { ror8, rol8, ror16, rol16, speck32Round, speck32InvRound, fwht, walshXorConvolve, peelHalfTransparentDiff, parity4, hammingWeight, pearsonCorr, gaussReduceStep, modPow, modInv, gcd, crtCombine, icbrt, centeredMod, lllReduce, ecAdd, ecMul, xdpAddWeight16, nanoEncrypt, nanoDecrypt, bbNarrow, bbRMin, bbSWindow } from './crypto.js';
 
 /**
  * Transpiles a clean subset of real Python 3 (assignments, for/while/if/elif/else,
@@ -380,7 +380,9 @@ function rewriteFloorDivMod(src) {
     for (;;) {
       let j = lStart - 1;
       while (j >= 0 && e[j] === ' ') j--;
-      if (j >= 0 && (e[j] === '*' || e[j] === '/') && e[j - 1] !== '*' && e[j - 1] !== '/') {
+      if (j >= 1 && e[j] === '*' && e[j - 1] === '*') {
+        lStart = atomBack(j - 2); // ** binds tighter than // and %
+      } else if (j >= 0 && (e[j] === '*' || e[j] === '/') && e[j - 1] !== '*' && e[j - 1] !== '/') {
         lStart = atomBack(j - 1);
       } else break;
     }
@@ -398,21 +400,33 @@ function rewriteFloorDivMod(src) {
     }
     const left = e.slice(lStart, opPos).trim();
 
-    // right atom (optional unary minus)
+    // right atom (optional unary minus), extended over any ** chain (power binds tighter)
     let r = opPos + opLen;
     while (r < e.length && e[r] === ' ') r++;
     const rStart = r;
-    if (e[r] === '-' || e[r] === '+') r++;
-    while (r < e.length && isIdent(e[r])) r++;
-    while (r < e.length && (e[r] === '(' || e[r] === '[')) {
-      const open = e[r];
-      const close = open === '(' ? ')' : ']';
-      let depth = 0;
-      for (; r < e.length; r++) {
-        if (e[r] === open) depth++;
-        else if (e[r] === close) { depth--; if (depth === 0) { r++; break; } }
-      }
+    const atomFwd = () => {
+      if (e[r] === '-' || e[r] === '+') r++;
       while (r < e.length && isIdent(e[r])) r++;
+      while (r < e.length && (e[r] === '(' || e[r] === '[')) {
+        const open = e[r];
+        const close = open === '(' ? ')' : ']';
+        let depth = 0;
+        for (; r < e.length; r++) {
+          if (e[r] === open) depth++;
+          else if (e[r] === close) { depth--; if (depth === 0) { r++; break; } }
+        }
+        while (r < e.length && isIdent(e[r])) r++;
+      }
+    };
+    atomFwd();
+    for (;;) {
+      let j = r;
+      while (j < e.length && e[j] === ' ') j++;
+      if (e[j] === '*' && e[j + 1] === '*') {
+        r = j + 2;
+        while (r < e.length && e[r] === ' ') r++;
+        atomFwd();
+      } else break;
     }
     const right = e.slice(rStart, r).trim();
     if (!left || !right) break;
@@ -560,6 +574,11 @@ export function runPythonExploit(code, env) {
     ec_add: ecAdd,
     ec_mul: ecMul,
     xdp_weight16: xdpAddWeight16,
+    nano_enc: nanoEncrypt,
+    nano_dec: nanoDecrypt,
+    bb_narrow: bbNarrow,
+    bb_r_min: bbRMin,
+    bb_s_window: bbSWindow,
     isqrt: n => Math.floor(Math.sqrt(n)),
     list: arr => Array.from(arr),
     set: arr => Array.from(new Set(arr)),

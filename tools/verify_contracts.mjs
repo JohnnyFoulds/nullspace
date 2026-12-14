@@ -368,7 +368,7 @@ for (let i = 0; i < 20; i++) {
 console.log('✓ 60s Speed-Drill Generator: 20/20 randomized questions verified');
 
 // 29. Ontology & Curriculum Integrity Check
-assert.equal(CONTRACT_ORDER.length, 26);
+assert.equal(CONTRACT_ORDER.length, 29);
 for (const id of CONTRACT_ORDER) {
   assert.ok(CONTRACTS[id], `Missing contract ${id}`);
   const meta = OP_TAXONOMY[id];
@@ -378,7 +378,52 @@ for (const id of CONTRACT_ORDER) {
   for (const req of meta.requires) assert.ok(CONTRACTS[req], `Missing prereq ${req} for ${id}`);
 }
 assert.equal(getOpStars('xor', { xor: true }, { xor: { breached: true, coded: true, pareto: true } }), 3);
-console.log('✓ Ontology & 4D Taxonomy Integrity: 26/26 ops verified across 5 Pillars & 5 Tiers');
+console.log('✓ Ontology & 4D Taxonomy Integrity: 29/29 ops verified across 5 Pillars & 5 Tiers');
+
+// 29b. Wave 4 Operations: OP-27 MITM, OP-28 Wiener RSA, OP-29 Bleichenbacher PKCS#1 v1.5 Oracle
+{
+  const { nanoEncrypt, nanoDecrypt, continuedFraction, convergents } = await import('../web/js/crypto.js');
+  // OP-27 MITM
+  const c27 = CONTRACTS.mitm.data;
+  assert.equal(nanoDecrypt(nanoEncrypt(c27.P1, c27.k1), c27.k1), c27.P1);
+  assert.equal(nanoEncrypt(nanoEncrypt(c27.P1, c27.k1), c27.k2), c27.C1);
+  assert.equal(nanoEncrypt(nanoEncrypt(c27.P2, c27.k1), c27.k2), c27.C2);
+  let mitmSub = null;
+  const r27 = runPythonExploit(CONTRACTS.mitm.starterPython, {
+    P1: c27.P1, C1: c27.C1, P2: c27.P2, C2: c27.C2,
+    oracle: { submit: (g1, g2) => { mitmSub = [g1 & 0xfff, g2 & 0xfff]; } }
+  });
+  assert.equal(r27.ok, true, `OP-27 MITM failed: ${r27.error}`);
+  assert.deepEqual(mitmSub, [c27.k1, c27.k2]);
+  console.log('✓ OP-27 Meet in the Middle (Double NANO16):', r27.logs.join(' | '));
+
+  // OP-28 Wiener
+  const c28 = CONTRACTS.wiener.data;
+  assert.equal(c28.p * c28.q, c28.N);
+  assert.ok(c28.d < c28.wienerBound);
+  assert.deepEqual(continuedFraction(43, 19), [2, 3, 1, 4]);
+  assert.deepEqual(convergents([2, 3, 1, 4]), [[2, 1], [7, 3], [9, 4], [43, 19]]);
+  let wienerSub = null;
+  const r28 = runPythonExploit(CONTRACTS.wiener.starterPython, {
+    N: c28.N, e: c28.e,
+    oracle: { submit: (gd, gp) => { wienerSub = [gd, gp]; } }
+  });
+  assert.equal(r28.ok, true, `OP-28 Wiener failed: ${r28.error}`);
+  assert.deepEqual(wienerSub, [c28.d, c28.p]);
+  console.log('✓ OP-28 Wiener\'s Fraction (Small-d RSA):', r28.logs.join(' | '));
+
+  // OP-29 Bleichenbacher
+  const c29 = CONTRACTS.bleich.data;
+  c29.resetQueries();
+  let bbSub = null;
+  const r29 = runPythonExploit(CONTRACTS.bleich.starterPython, {
+    n: c29.n, e: c29.e, c: c29.c, k: c29.k,
+    oracle: { conforming: c29.conforming, queries: c29.queryCount, submit: gm => { bbSub = gm; } }
+  });
+  assert.equal(r29.ok, true, `OP-29 Bleichenbacher failed: ${r29.error}`);
+  assert.equal(bbSub, c29.m);
+  console.log('✓ OP-29 Bleichenbacher Oracle (PKCS#1 v1.5):', r29.logs.join(' | '));
+}
 
 // 30. Daily Zero-Day Bounty
 const daily = buildDailyContract('2026-12-12');
@@ -457,6 +502,8 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
     'walshprimer:0': walshDirect([3, 1, 0, 2])[3], 'walshprimer:1': Math.log2(8), 'walshprimer:2': (256 * 256) / (256 * Math.log2(256)),
     // hypothesis: binomial sd, z-score, expected false positives
     'hypothesis:0': Math.sqrt(400 * 0.5 * 0.5), 'hypothesis:1': (230 - 400 * 0.5) / Math.sqrt(400 * 0.25), 'hypothesis:2': 1000 / 100,
+    // contfrac: 43/19 -> [2; 3, 1, 4], 2 + 1/3 = 7/3
+    'contfrac:0': Math.floor(19 / (43 % 19)), 'contfrac:1': 2 * 3 + 1, 'contfrac:2': 'euclid',
     // definitional (vocabulary) answers
     'whatis:0': 'known-plaintext', 'whatis:1': 'key', 'curves:1': 'b', 'signatures:1': 'd'
   };
@@ -524,7 +571,7 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
   for (const pre of PY_PRESETS) { const r = runPythonExploit(pre.src, {}); assert.ok(r.ok && r.logs.length, `Python primer preset "${pre.name}" failed: ${r.error}`); }
   const total = ACADEMY_ORDER.reduce((s, id) => s + ACADEMY_ARTICLES[id].checks.length, 0);
   assert.equal(verified, total, 'every Academy self-check must be independently recomputed');
-  console.log(`✓ ACADEMY: ${ACADEMY_ORDER.length} primers, ${verified}/${total} self-check answers recomputed, worked examples verified, 0 dead links, 26×3 hint ladders`);
+  console.log(`✓ ACADEMY: ${ACADEMY_ORDER.length} primers, ${verified}/${total} self-check answers recomputed, worked examples verified, 0 dead links, ${CONTRACT_ORDER.length}×3 hint ladders`);
 }
 
 // 33. Duel Mode (#duel= links, seeded identical challenges, Python solve, receipts, verdict ordering)
@@ -533,4 +580,4 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
   await verifyDuel();
 }
 
-console.log('\nALL 26 CAMPAIGN CONTRACTS + CIPHER FORGE + DUEL MODE + 60s DRILL + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
+console.log('\nALL 29 CAMPAIGN CONTRACTS + CIPHER FORGE + DUEL MODE + 60s DRILL + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');

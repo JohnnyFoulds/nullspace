@@ -264,13 +264,64 @@ def xdp_weight16(da, db, dc):
         return math.inf
     return bin(~eq & 0x7FFF).count('1')
 
+def _rot12(k, r):
+    k &= 0xFFF
+    return k if r == 0 else ((k << r) | (k >> (12 - r))) & 0xFFF
+
+def nano_enc(p, k):
+    x, y = (p >> 8) & 0xFF, p & 0xFF
+    for i in range(6):
+        rk = (_rot12(k, (5 * i) % 12) & 0xFF) ^ i
+        x = ((ror8(x, 7) + y) & 0xFF) ^ rk
+        y = rol8(y, 2) ^ x
+    return ((x << 8) | y) & 0xFFFF
+
+def nano_dec(c, k):
+    x, y = (c >> 8) & 0xFF, c & 0xFF
+    rks = [(_rot12(k, (5 * i) % 12) & 0xFF) ^ i for i in range(6)]
+    for i in range(5, -1, -1):
+        y = ror8(y ^ x, 2)
+        x = rol8(((x ^ rks[i]) - y) & 0xFF, 7)
+    return ((x << 8) | y) & 0xFFFF
+
+def _ceil_div(a, b):
+    return -(-a // b)
+
+def bb_narrow(M, s, n, B):
+    out = []
+    for a, b in M:
+        r_lo = _ceil_div(a * s - 3 * B + 1, n)
+        r_hi = (b * s - 2 * B) // n
+        for r in range(r_lo, r_hi + 1):
+            lo = _ceil_div(2 * B + r * n, s)
+            hi = (3 * B - 1 + r * n) // s
+            na = a if a > lo else lo
+            nb = b if b < hi else hi
+            if na <= nb:
+                out.append([na, nb])
+    out.sort(key=lambda iv: iv[0])
+    merged = []
+    for iv in out:
+        if merged and iv[0] <= merged[-1][1] + 1:
+            if iv[1] > merged[-1][1]:
+                merged[-1][1] = iv[1]
+        else:
+            merged.append(iv)
+    return merged
+
+def bb_r_min(a, b, s, n, B):
+    return _ceil_div(2 * (b * s - 2 * B), n)
+
+def bb_s_window(a, b, r, n, B):
+    return [_ceil_div(2 * B + r * n, b), (3 * B - 1 + r * n) // a]
+
 log2 = math.log2
 
 _NS_HELPERS = {name: globals()[name] for name in (
     'ror8', 'rol8', 'ror16', 'rol16', 'speck32_round', 'speck32_inv_round', 'peel_half_transparent',
     'fwht', 'walsh_xor_convolve', 'parity4', 'hamming_weight', 'pearson_corr', 'gauss_step',
     'mod_inv', 'gcd', 'crt_combine', 'icbrt', 'isqrt', 'centered_mod', 'lll_reduce',
-    'ec_add', 'ec_mul', 'xdp_weight16', 'log2')}
+    'ec_add', 'ec_mul', 'xdp_weight16', 'nano_enc', 'nano_dec', 'bb_narrow', 'bb_r_min', 'bb_s_window', 'log2')}
 
 # ---------------------------------------------------------------- sandbox plumbing
 class ExecutionLimitExceeded(BaseException):
