@@ -297,11 +297,44 @@ export const ACADEMY_ARTICLES = {
     ]
   },
 
+  groups: {
+    id: 'groups',
+    tier: 'ACADEMY',
+    title: 'Groups & Subgroups: The Shape of Clock Arithmetic',
+    source: 'ACADEMY 11 · LAGRANGE (1771) · POHLIG–HELLMAN (1978)',
+    summary: 'Multiplying on a prime clock always lands you back on the clock. That tidy structure — a group — decides how many steps a discrete log can hide in.',
+    intuition: `
+      <p>Take the non-zero hours of a 7-hour clock, ${code('{1, 2, 3, 4, 5, 6}')}, and multiply them mod 7. Three things are always true, and you have already met each one:</p>
+      <ul>
+        <li><strong>Closure:</strong> the answer is again one of ${code('1…6')} (a product of non-zero numbers mod a prime is never 0). Example ${code('3 · 5 = 15 ≡ 1')}.</li>
+        <li><strong>Identity:</strong> multiplying by ${code('1')} changes nothing.</li>
+        <li><strong>Inverses:</strong> every element has a partner that multiplies to 1 — ${code('3 · 5 ≡ 1')}, so ${code('3⁻¹ = 5')} (see <em>Modular Inverses</em>).</li>
+      </ul>
+      <p>A set with an operation obeying these rules (plus the harmless "brackets don't matter" rule) is a <strong>group</strong>. That's all the word means. Its <strong>size</strong> here is ${code('6 = p − 1')}.</p>
+      <p><strong>Order of an element.</strong> Keep multiplying by 2: ${code('2, 4, 8 ≡ 1')} — back to 1 after 3 steps, so 2 has <strong>order 3</strong>. Powers of 3 take all 6 steps (${code('3, 2, 6, 4, 5, 1')}): order 6, a generator. And 6 has order 2, since ${code('6² = 36 ≡ 1')}.</p>
+      <p><strong>Subgroups.</strong> The powers of 2, ${code('{1, 2, 4}')}, form a little group of their own: multiply any two and you stay inside. That's a <strong>subgroup</strong> — a smaller cycle living inside the big clock.</p>
+      <p class="highlight"><strong>Lagrange's theorem:</strong> the size of a subgroup always divides the size of the group. So the order of every element divides ${code('p − 1')}. Mod 7 the only possible orders are 1, 2, 3 and 6 — never 4 or 5. (It also explains Fermat: ${code('g^{p−1} ≡ 1')} for every ${code('g')}.)</p>
+      <p><strong>Why Pohlig–Hellman works.</strong> Suppose ${code('3ˣ ≡ 6 (mod 7)')}. The group size ${code('6 = 2 · 3')} is made of small primes ("smooth"). Raise both sides to ${code('6/2 = 3')}: that pushes everything into the size-2 subgroup, where ${code('6³ ≡ 6')} and ${code('(3³)^{x mod 2} = 6^{x mod 2}')}, so ${code('x mod 2 = 1')}. Raise to ${code('6/3 = 2')} instead: ${code('6² ≡ 1')}, so ${code('x mod 3 = 0')}. CRT glues them: ${code('x = 3')}, and indeed ${code('3³ = 27 ≡ 6')}. Each small subgroup is a tiny search; you never search the whole clock. If ${code('p − 1')} has a <em>huge</em> prime factor, there is no small subgroup to hide in — which is why real Diffie–Hellman groups are chosen that way (OP-19, OP-24).</p>
+    `,
+    rigour: `
+      <p>A group ${code('(G, ·)')} is a set with an associative operation, an identity ${code('e')} and inverses. For prime ${code('p')}, ${code('(ℤ/pℤ)*')} is a cyclic group of order ${code('p − 1')}. The order ${code('ord(g)')} is the least ${code('k ≥ 1')} with ${code('gᵏ = e')}; ${code('⟨g⟩')} is a subgroup of size ${code('ord(g)')}.</p>
+      <p><strong>Lagrange:</strong> for a subgroup ${code('H ≤ G')} of a finite group, ${code('|H|')} divides ${code('|G|')} (the cosets of ${code('H')} partition ${code('G')} into equal pieces). Hence ${code('ord(g) | |G|')}. In a cyclic group of order ${code('n')} there is exactly one subgroup for each divisor ${code('d | n')}, and it has ${code('φ(d)')} generators.</p>
+      <p><strong>Pohlig–Hellman:</strong> if ${code('n = |⟨g⟩| = Π qᵢ^{eᵢ}')}, then ${code('h^{n/qᵢ^{eᵢ}} = (g^{n/qᵢ^{eᵢ}})^{x}')} lives in the subgroup of order ${code('qᵢ^{eᵢ}')}, giving ${code('x mod qᵢ^{eᵢ}')}; CRT recovers ${code('x mod n')}. Cost ${code('O(Σ eᵢ(log n + √qᵢ))')} — governed by the <em>largest</em> prime factor, not by ${code('n')}.</p>
+    `,
+    links: ['modpow', 'modinv', 'crt', 'pohlig', 'ecc', 'bsgs'],
+    sandbox: 'groups',
+    checks: [
+      { q: 'Mod 11, what is the order of 3? (the smallest k ≥ 1 with 3ᵏ ≡ 1)', answer: 5, explain: '3, 9, 27 ≡ 5, 15 ≡ 4, 12 ≡ 1 — back to 1 after 5 steps. (5 divides 10 = p − 1, as Lagrange promises.)' },
+      { q: 'Mod 13 the group has 12 elements. Which of 4, 5, 6 can NOT be the order of any element?', answer: 5, explain: 'Element orders must divide 12. 4 and 6 do; 5 does not.' },
+      { q: 'p = 31, so p − 1 = 30 = 2 · 3 · 5. In Pohlig–Hellman, what is the size of the largest prime-order subgroup you must search?', answer: 5, explain: 'The prime factors are 2, 3 and 5; the biggest sub-search is in the subgroup of order 5.' }
+    ]
+  },
+
   roots: {
     id: 'roots',
     tier: 'ACADEMY',
     title: 'Squares, Square Roots & Cube Roots',
-    source: 'ACADEMY 11 · INTEGER ROOTS',
+    source: 'ACADEMY 12 · INTEGER ROOTS',
     summary: 'Undoing a square or cube on whole numbers — the step that finishes Fermat’s and Håstad’s attacks.',
     intuition: `
       <p>${code('7² = 49')}, so the square root ${code('√49 = 7')}. ${code('11³ = 1331')}, so the cube root is 11. On ordinary whole numbers (no clock!) roots are <strong>easy</strong>.</p>
@@ -325,7 +358,7 @@ export const ACADEMY_ARTICLES = {
     id: 'probability',
     tier: 'ACADEMY',
     title: 'Probability, Evidence & Logarithms',
-    source: 'ACADEMY 12 · BOOK I · PROBABILITY',
+    source: 'ACADEMY 13 · BOOK I · PROBABILITY',
     summary: 'Ciphers that are "almost random" leak a tiny bias. Probability measures it; logarithms let you add up the evidence.',
     intuition: `
       <p><strong>Probability</strong> is "how many of the possible outcomes are good, out of all equally likely outcomes". A fair coin: heads ${code('1/2 = 0.5 = 50%')}. Two heads in a row: ${code('1/2 × 1/2 = 1/4')} — independent events multiply.</p>
@@ -349,7 +382,7 @@ export const ACADEMY_ARTICLES = {
     id: 'differences',
     tier: 'ACADEMY',
     title: 'Watching Differences: How Ciphers Leak',
-    source: 'ACADEMY 13 · DIFFERENTIAL THINKING (BIHAM–SHAMIR 1990)',
+    source: 'ACADEMY 14 · DIFFERENTIAL THINKING (BIHAM–SHAMIR 1990)',
     summary: 'Encrypt two inputs that differ in a known way and watch how the difference travels. Keys cancel; structure leaks.',
     intuition: `
       <p>Instead of studying one message, take <strong>two</strong> inputs ${code('x')} and ${code('x′')} and record how they differ: the <strong>XOR difference</strong> ${code('Δ = x ⊕ x′')}. A 1 in ${code('Δ')} marks every bit where the two inputs disagree. Example: ${code('0x5A ⊕ 0x5B = 0x01')} — they differ only in the last bit.</p>
@@ -375,7 +408,7 @@ export const ACADEMY_ARTICLES = {
     id: 'stats',
     tier: 'ACADEMY',
     title: 'Averages, Noise & Correlation',
-    source: 'ACADEMY 14 · SIGNAL VS. NOISE',
+    source: 'ACADEMY 15 · SIGNAL VS. NOISE',
     summary: 'Measurements are noisy. Averaging shrinks noise; correlation measures whether two things move together.',
     intuition: `
       <p>The <strong>mean</strong> (average) of ${code('3, 5, 10')} is ${code('(3+5+10)/3 = 6')}. Real measurements — a chip's power draw, a server's response time — wobble randomly around their true value. That wobble is <strong>noise</strong>.</p>
@@ -393,11 +426,70 @@ export const ACADEMY_ARTICLES = {
     ]
   },
 
+  hypothesis: {
+    id: 'hypothesis',
+    tier: 'ACADEMY',
+    title: 'Is It Signal or Luck? Standard Deviation & Hypothesis Tests',
+    source: 'ACADEMY 16 · HOW SURPRISED SHOULD YOU BE?',
+    summary: 'A count that is a bit too high might be a leak — or a lucky streak. The standard deviation tells you how big “normal luck” is, and the z-score says how far past it you are.',
+    intuition: `
+      <p><strong>Spread.</strong> The mean tells you the centre; the <strong>standard deviation</strong> tells you how far values typically stray from it. Recipe for ${code('2, 4, 4, 4, 5, 5, 7, 9')}: the mean is 5; the distances from 5 are ${code('−3, −1, −1, −1, 0, 0, 2, 4')}; square them and average: ${code('(9+1+1+1+0+0+4+16)/8 = 4')}. That average of squares is the <strong>variance</strong>. Its square root, ${code('√4 = 2')}, is the standard deviation ${code('σ')} — back in the original units.</p>
+      <p><strong>Coin flips have a known spread.</strong> Flip a coin with heads-probability ${code('p')} a total of ${code('N')} times. The heads count centres on ${code('N·p')} and wobbles by about ${code('σ = √(N·p·(1−p))')}. A fair coin flipped 100 times: expect 50, give or take ${code('√(100 · ½ · ½) = 5')}.</p>
+      <p><strong>The z-score</strong> measures surprise in units of normal wobble: ${code('z = (observed − expected) / σ')}. Seeing 60 heads in 100 flips gives ${code('z = (60 − 50)/5 = 2')}. Pure luck reaches ${code('z ≥ 2')} about 2.3% of the time, and ${code('z ≥ 3')} only about 0.13% of the time.</p>
+      <p><strong>How many samples to trust a bias?</strong> A bias ${code('ε')} (heads-rate ${code('½ + ε')}) adds ${code('ε·N')} extra heads, while luck wobbles by ${code('½√N')}. So ${code('z ≈ 2ε√N')}, which grows with ${code('√N')}. For ${code('ε = 1/16')}: ${code('N = 256')} gives ${code('z = 2')} (the "roughly 1/ε²" rule from the Probability primer), and ${code('N = 576')} gives ${code('z = 3')}.</p>
+      <p class="highlight"><strong>The trap: testing many key guesses.</strong> If you try 256 wrong keys and call anything with ${code('z ≥ 2')} "significant", you should expect about ${code('256 × 2.3% ≈ 6')} impostors by luck alone. At ${code('z ≥ 3')} it drops to about 0.35. With 65,536 guesses even ${code('z ≥ 3')} lets through about 88 impostors — you need roughly ${code('z ≥ 4.5')}. More guesses demand a stricter bar (the "multiple comparisons" problem). This is exactly how published attacks get over-claimed — and what OP-13 asks you to catch.</p>
+    `,
+    rigour: `
+      <p>For a random variable ${code('X')}: ${code('Var(X) = E[(X − μ)²]')}, ${code('σ = √Var(X)')}. A Binomial(${code('N, p')}) count has mean ${code('Np')} and variance ${code('Np(1−p)')}; by the central limit theorem ${code('Z = (X − Np)/√(Np(1−p))')} is approximately standard normal for large ${code('N')}.</p>
+      <p>A one-sided test of ${code('H₀: p = ½')} rejects when ${code('Z ≥ z*')}; the false-positive rate is ${code('α = Pr[Z ≥ z*] = ½·erfc(z*/√2)')}. Detecting bias ${code('ε')} with threshold ${code('z*')} and power about ½ needs ${code('N ≈ (z*/(2ε))²')}. Testing ${code('m')} hypotheses gives about ${code('m·α')} false positives; the Bonferroni correction uses ${code('α/m')} per test. In key ranking, the right key must beat the maximum of ${code('m − 1')} wrong-key statistics, which grows like ${code('√(2 ln m)')} standard deviations.</p>
+    `,
+    links: ['probability', 'stats', 'audit', 'bayes', 'linear', 'sattrail'],
+    sandbox: 'hypothesis',
+    checks: [
+      { q: 'A fair coin is flipped N = 400 times. Standard deviation of the heads count, √(N·p·(1−p))?', answer: 10, explain: '√(400 · ½ · ½) = √100 = 10.' },
+      { q: 'Those 400 flips show 230 heads. z = (observed − expected)/σ = ?', answer: 3, explain: 'Expected 200, σ = 10, so z = (230 − 200)/10 = 3.' },
+      { q: 'You test 1000 wrong key guesses, each with a 1-in-100 chance of looking “significant” by luck. How many false alarms do you expect?', answer: 10, explain: '1000 × 1/100 = 10 impostors — with no real signal anywhere.' }
+    ]
+  },
+
+  walshprimer: {
+    id: 'walshprimer',
+    tier: 'ACADEMY',
+    title: 'The Walsh–Hadamard Transform from Scratch',
+    source: 'ACADEMY 17 · WALSH (1923) · HADAMARD (1893)',
+    summary: 'Compare a table against every ±1 parity pattern at once. Done cleverly with “butterflies”, it costs N·log N instead of N² — the engine behind linear cryptanalysis.',
+    intuition: `
+      <p><strong>Parity patterns.</strong> For 2-bit inputs ${code('x = 00, 01, 10, 11')}, pick a <strong>mask</strong> ${code('a')} and write ${code('+1')} when ${code('a·x')} (the XOR of the bits of ${code('x')} picked out by ${code('a')}) is 0, and ${code('−1')} when it is 1:</p>
+      <div class="eq-box">mask 00: + + + + &nbsp;|&nbsp; mask 01: + − + − &nbsp;|&nbsp; mask 10: + + − − &nbsp;|&nbsp; mask 11: + − − +</div>
+      <p>On 3 bits there are 8 such patterns of length 8 (mask 111 is ${code('+ − − + − + + −')}). Each one is a "linear question": <em>does the output agree with this XOR of input bits?</em></p>
+      <p><strong>The transform</strong> takes a list ${code('f')} and, for every mask, multiplies it entry-by-entry with that pattern and adds up. For ${code('f = [5, 3, 2, 4]')}: mask 00 gives ${code('5+3+2+4 = 14')}, mask 01 gives ${code('5−3+2−4 = 0')}, mask 10 gives ${code('5+3−2−4 = 2')}, mask 11 gives ${code('5−3−2+4 = 4')}. Output ${code('[14, 0, 2, 4]')}.</p>
+      <p><strong>The butterfly shortcut.</strong> Instead, take neighbours in pairs and replace ${code('(a, b)')} by ${code('(a+b, a−b)')}:</p>
+      <ul>
+        <li>Stage 1 (pairs 1 apart): ${code('(5,3) → (8, 2)')}, ${code('(2,4) → (6, −2)')} — list ${code('[8, 2, 6, −2]')}.</li>
+        <li>Stage 2 (pairs 2 apart): ${code('(8,6) → (14, 2)')}, ${code('(2,−2) → (0, 4)')} — list ${code('[14, 0, 2, 4]')}. Same answer!</li>
+      </ul>
+      <p>Each stage is ${code('N')} additions and there are ${code('log₂ N')} stages. For ${code('N = 2¹⁶')} that's about one million operations instead of 4.3 billion for the direct way. Do the transform twice and you get the original back, times ${code('N')}: ${code('[14,0,2,4] → [20, 12, 8, 16] = 4 · [5, 3, 2, 4]')}.</p>
+      <p><strong>XOR-convolution becomes multiplication.</strong> Sums of the form "${code('Σ_y f(y)·g(x ⊕ y)')}" — which appear whenever you combine XOR-related tables — turn into a plain entry-by-entry product after the transform. Transform, multiply, transform back.</p>
+      <p class="highlight">Feed in an S-box output bit as ±1 values, and the transform tells you, for <em>every</em> input mask at once, how often the output agrees with that XOR of input bits. A big value = a strong linear approximation (OP-07, OP-08). Lean proves the butterfly is correct in OP-26.</p>
+    `,
+    rigour: `
+      <p>For ${code('f : 𝔽₂ⁿ → ℝ')}, ${code('Ŵ_f(a) = Σ_x f(x)·(−1)^{a·x}')}. In matrix form ${code('Ŵ = Hₙ f')} with ${code('Hₙ = H₁^{⊗n}')}, ${code('H₁ = [[1,1],[1,−1]]')}; the Kronecker factorisation gives the in-place butterfly with ${code('n·2ⁿ')} additions. Properties: ${code('Hₙ² = 2ⁿ I')} (inversion), Parseval ${code('Σ_a Ŵ(a)² = 2ⁿ Σ_x f(x)²')}, and the convolution theorem ${code('(f ⊛ g)^ = f̂ · ĝ')} for ${code('(f ⊛ g)(x) = Σ_y f(y)g(x ⊕ y)')}.</p>
+      <p>For a Boolean ${code('F')} and output mask ${code('b')}, take ${code('f(x) = (−1)^{b·F(x)}')}: then ${code('Ŵ(a) = #agree − #disagree')}, so the LAT entry ${code('#{x : a·x = b·F(x)} − 2^{n−1} = Ŵ(a)/2')} and the correlation is ${code('Ŵ(a)/2ⁿ')}.</p>
+    `,
+    links: ['probability', 'complexity', 'xor', 'walsh', 'linear', 'lean'],
+    sandbox: 'walshprimer',
+    checks: [
+      { q: 'Walsh transform of [3, 1, 0, 2]: what is the entry for mask 11 (pattern + − − +)?', answer: 4, explain: '3 − 1 − 0 + 2 = 4.' },
+      { q: 'How many butterfly stages does an 8-entry transform need?', answer: 3, explain: 'log₂ 8 = 3 stages (pairs 1, 2 and 4 apart).' },
+      { q: 'For N = 256 entries, how many times cheaper is N·log₂N than N²? (N² ÷ (N·log₂N))', answer: 32, explain: 'N/log₂N = 256/8 = 32.' }
+    ]
+  },
+
   vectors: {
     id: 'vectors',
     tier: 'ACADEMY',
     title: 'Vectors, Dot Products & Matrices',
-    source: 'ACADEMY 15 · LINEAR ALGEBRA',
+    source: 'ACADEMY 18 · LINEAR ALGEBRA',
     summary: 'Arrows you can add, measure and stretch. Lattice and post-quantum cryptanalysis is geometry with arrows.',
     intuition: `
       <p>A <strong>vector</strong> is a list of numbers, pictured as an arrow: ${code('(3, 1)')} means "3 right, 1 up". Add vectors by adding matching entries: ${code('(3,1) + (1,2) = (4,3)')} — walk one arrow, then the other.</p>
@@ -418,11 +510,40 @@ export const ACADEMY_ARTICLES = {
     ]
   },
 
+  matrices: {
+    id: 'matrices',
+    tier: 'ACADEMY',
+    title: '2×2 Matrices mod q & Solving Equations',
+    source: 'ACADEMY 19 · LINEAR EQUATIONS ON A CLOCK → LWE',
+    summary: 'Two equations, two unknowns, on a clock: undo the matrix with one modular inverse. Add a tiny bit of noise and the same method collapses — that is Learning With Errors.',
+    intuition: `
+      <p><strong>Matrix × vector</strong> (from the Vectors primer): each row dots with the vector. With ${code('A = [[2,1],[1,3]]')} and secret ${code('s = (1, 2)')}: ${code('A·s = (2+2, 1+6) = (4, 7)')}. Call the result ${code('b')}. On a clock ${code('q = 97')} nothing changes here — the numbers are already small.</p>
+      <p><strong>The question:</strong> given ${code('A')} and ${code('b')}, find ${code('s')}. That's two equations: ${code('2s₁ + s₂ = 4')}, ${code('s₁ + 3s₂ = 7')}.</p>
+      <p><strong>Elimination (the school way).</strong> Double the second equation and subtract the first: ${code('5s₂ = 10')}. On a clock you can't "divide by 5" — you multiply by ${code('5⁻¹')}. Mod 97, ${code('5⁻¹ = 39')} (${code('5·39 = 195 = 2·97 + 1')}), so ${code('s₂ = 10·39 = 390 ≡ 2')}, then ${code('s₁ = 1')}. Gaussian elimination is just this, repeated for bigger systems.</p>
+      <p><strong>The determinant</strong> ${code('det [[a,b],[c,d]] = a·d − b·c')} says whether the matrix can be undone. Here ${code('2·3 − 1·1 = 5')}. If it is ${code('0')} mod q, two equations are secretly the same and there is no unique answer.</p>
+      <p><strong>The 2×2 inverse:</strong> swap the diagonal, negate the other two, multiply by ${code('det⁻¹')}:</p>
+      <div class="eq-box">A⁻¹ = det⁻¹ · [[d, −b], [−c, a]] = 39 · [[3, −1], [−1, 2]] ≡ [[20, 58], [58, 78]] (mod 97)</div>
+      <p>Check: ${code('A⁻¹·b = (20·4 + 58·7, 58·4 + 78·7) = (486, 778) ≡ (1, 2)')}. Secret recovered.</p>
+      <p class="highlight"><strong>Now add noise.</strong> Publish ${code('b = A·s + e')} with a tiny error ${code('e = (1, 0)')}, i.e. ${code('b = (5, 7)')}. Solving the same way gives ${code('A⁻¹·(5, 7) ≡ (21, 60)')} — nowhere near ${code('(1, 2)')}. The inverse multiplied the small error by big numbers (${code('A⁻¹·e = (20, 58)')}) and smeared it over the whole clock. With hundreds of unknowns you can't simply guess the errors either. That is <strong>Learning With Errors</strong>, the problem under ML-KEM / Kyber (OP-22); lattices (OP-10, OP-23) are how you fight back.</p>
+    `,
+    rigour: `
+      <p>Over the field ${code('𝔽_q')} (q prime), ${code('A ∈ 𝔽_q^{n×n}')} is invertible iff ${code('det A ≢ 0')}; for ${code('n = 2')}, ${code('A⁻¹ = (ad − bc)⁻¹ [[d, −b], [−c, a]]')}. Gaussian elimination solves ${code('A s = b')} in ${code('O(n³)')} field operations.</p>
+      <p><strong>LWE</strong> (Regev 2005): given ${code('A ∈ 𝔽_q^{m×n}')} uniform and ${code('b = A s + e mod q')} with ${code('e')} drawn from a narrow distribution, recover ${code('s')}. Elimination returns ${code('s + A⁻¹e')}, and ${code('A⁻¹e')} is essentially uniform. Hardness reduces from worst-case lattice problems; practical attacks embed the instance into a lattice and solve a bounded-distance-decoding / unique-SVP problem (primal attack) or find short dual vectors that cancel ${code('A')} (dual attack).</p>
+    `,
+    links: ['vectors', 'modinv', 'modn', 'lwe', 'lattice', 'hnp'],
+    sandbox: 'matrices',
+    checks: [
+      { q: 'Determinant of [[3, 5], [2, 7]] (a·d − b·c)?', answer: 11, explain: '3·7 − 5·2 = 21 − 10 = 11.' },
+      { q: 'A = [[1, 2], [3, 4]], s = (5, 6). First entry of A·s?', answer: 17, explain: 'Row 1 · s = 1·5 + 2·6 = 17.' },
+      { q: 'Does [[2, 4], [1, 2]] have an inverse mod 97? (yes / no)', answer: ['no', 'n'], explain: 'det = 2·2 − 4·1 = 0, so no inverse: the second row is just half the first.' }
+    ]
+  },
+
   pubkey: {
     id: 'pubkey',
     tier: 'ACADEMY',
     title: 'Public-Key Crypto: RSA & Diffie–Hellman',
-    source: 'ACADEMY 16 · RSA (1977) · DH (1976)',
+    source: 'ACADEMY 20 · RSA (1977) · DH (1976)',
     summary: 'How two strangers agree on a secret in public, and how a lock can be public while only you hold the key.',
     intuition: `
       <p><strong>Diffie–Hellman.</strong> Alice and Bob publicly agree on a clock ${code('p = 23')} and a generator ${code('g = 5')}. Alice secretly picks ${code('a = 4')} and announces ${code('5⁴ mod 23 = 4')}. Bob secretly picks ${code('b = 3')} and announces ${code('5³ mod 23 = 10')}. Alice computes ${code('10⁴ mod 23 = 18')}; Bob computes ${code('4³ mod 23 = 18')}. Same secret, never sent! An eavesdropper sees 4 and 10 but would need a discrete log to continue.</p>
@@ -450,7 +571,7 @@ export const ACADEMY_ARTICLES = {
     id: 'curves',
     tier: 'ACADEMY',
     title: 'Elliptic Curves: Adding Points',
-    source: 'ACADEMY 17 · ELLIPTIC-CURVE GROUPS',
+    source: 'ACADEMY 21 · ELLIPTIC-CURVE GROUPS',
     summary: 'Points on a curve can be "added" with a chord-and-tangent rule. Repeated adding is easy; undoing it is the hard problem behind Bitcoin and TLS.',
     intuition: `
       <p>An <strong>elliptic curve</strong> is the set of points ${code('(x, y)')} satisfying ${code('y² = x³ + ax + b')}. Over real numbers it's a smooth loop-and-tail shape. Cryptography uses the same equation <strong>on a clock</strong> (mod a prime ${code('p')}), so the "curve" becomes a scatter of dots.</p>
@@ -474,7 +595,7 @@ export const ACADEMY_ARTICLES = {
     id: 'signatures',
     tier: 'ACADEMY',
     title: 'How ECDSA Signatures Work',
-    source: 'ACADEMY 18 · DIGITAL SIGNATURES',
+    source: 'ACADEMY 22 · DIGITAL SIGNATURES',
     summary: 'A signature is two numbers (r, s). The math is simple modular algebra — and one reused random number reveals everything.',
     intuition: `
       <p>Your private key is a secret number ${code('d')}. To sign a message with hash value ${code('z')}:</p>
@@ -502,7 +623,7 @@ export const ACADEMY_ARTICLES = {
     id: 'hashes',
     tier: 'ACADEMY',
     title: 'Hashes, MACs & Padding',
-    source: 'ACADEMY 19 · SYMMETRIC BUILDING BLOCKS',
+    source: 'ACADEMY 23 · SYMMETRIC BUILDING BLOCKS',
     summary: 'Fingerprints for data, keyed tags that prove a message is untouched, and the padding rules that block ciphers need.',
     intuition: `
       <p>A <strong>hash function</strong> (like SHA-256) turns any input into a fixed-size fingerprint. Change one letter and the fingerprint changes completely. It needs <em>no key</em>, and it should be infeasible to go backwards or to find two inputs with the same fingerprint (a <strong>collision</strong>). Signatures sign the hash ${code('z')} of a message, not the message itself.</p>
@@ -552,7 +673,7 @@ export const ACADEMY_ARTICLES = {
   }
 };
 
-export const ACADEMY_ORDER = ['whatis', 'numbers', 'ascii', 'python', 'complexity', 'modn', 'primes', 'gcd', 'modinv', 'modpow', 'crt', 'roots', 'probability', 'differences', 'stats', 'vectors', 'pubkey', 'curves', 'signatures', 'hashes'];
+export const ACADEMY_ORDER = ['whatis', 'numbers', 'ascii', 'python', 'complexity', 'modn', 'primes', 'gcd', 'modinv', 'modpow', 'crt', 'groups', 'roots', 'probability', 'differences', 'stats', 'hypothesis', 'walshprimer', 'vectors', 'matrices', 'pubkey', 'curves', 'signatures', 'hashes'];
 
 // Which primers (and core codex concepts) each operation builds on — shown as "BEFORE YOU START" in Field Notes.
 export const OP_PREREQS = {
@@ -562,26 +683,26 @@ export const OP_PREREQS = {
   ecb: ['whatis', 'modes'],
   speck: ['numbers', 'rotate', 'mod', 'speck'],
   cbc: ['xor', 'hashes', 'modes'],
-  trail: ['probability', 'differences', 'speck'],
-  linear: ['probability', 'stats', 'linear'],
+  trail: ['probability', 'differences', 'hypothesis', 'speck'],
+  linear: ['probability', 'stats', 'hypothesis', 'walshprimer', 'linear'],
   bsgs: ['modn', 'modpow', 'complexity', 'bsgs'],
   fermat: ['primes', 'roots', 'pubkey', 'rsa'],
   ecdsa: ['modinv', 'curves', 'signatures', 'ecdsa'],
   timing: ['hashes', 'stats', 'timing'],
   integral: ['xor', 'integral'],
-  bayes: ['probability', 'differences', 'bayes'],
-  pohlig: ['modpow', 'crt', 'pohlig'],
+  bayes: ['probability', 'differences', 'hypothesis', 'bayes'],
+  pohlig: ['modpow', 'crt', 'groups', 'pohlig'],
   hastad: ['pubkey', 'crt', 'roots', 'hastad'],
-  ecc: ['curves', 'crt', 'ecc'],
+  ecc: ['curves', 'crt', 'groups', 'ecc'],
   cpa: ['stats', 'cpa'],
   bellcore: ['primes', 'gcd', 'crt', 'bellcore'],
   lattice: ['vectors', 'lattice'],
-  lwe: ['vectors', 'modn', 'lwe'],
-  hnp: ['signatures', 'vectors', 'hnp'],
+  lwe: ['vectors', 'matrices', 'modn', 'lwe'],
+  hnp: ['signatures', 'vectors', 'matrices', 'hnp'],
   sattrail: ['differences', 'carries', 'sattrail'],
-  walsh: ['probability', 'complexity', 'walsh'],
-  audit: ['probability', 'stats', 'audit'],
-  lean: ['walsh', 'lean']
+  walsh: ['probability', 'complexity', 'walshprimer', 'walsh'],
+  audit: ['probability', 'stats', 'hypothesis', 'audit'],
+  lean: ['walshprimer', 'walsh', 'lean']
 };
 
 export const ACADEMY_OPS = {
@@ -596,11 +717,15 @@ export const ACADEMY_OPS = {
   modinv: 'OP-17 · OP-23',
   modpow: 'OP-11 · OP-19',
   crt: 'OP-12 · OP-19 · OP-20 · OP-24',
+  groups: 'OP-11 · OP-19 · OP-24',
   roots: 'OP-16 · OP-20',
   probability: 'OP-05 · OP-06 · OP-08 · OP-13',
   differences: 'OP-03 · OP-05 · OP-06 · OP-25',
   stats: 'OP-08 · OP-09 · OP-21',
+  hypothesis: 'OP-05 · OP-06 · OP-08 · OP-13',
+  walshprimer: 'OP-07 · OP-08 · OP-26',
   vectors: 'OP-10 · OP-22 · OP-23',
+  matrices: 'OP-10 · OP-22 · OP-23',
   pubkey: 'OP-12 · OP-16 · OP-20',
   curves: 'OP-17 · OP-24',
   signatures: 'OP-17 · OP-23',
@@ -671,7 +796,11 @@ const ST = {
   curves: { k: 1 },
   signatures: { z2: 8 },
   whatis: { model: 0 },
-  hashes: { msg: 'KEY', guess: 'A7F0' }
+  hashes: { msg: 'KEY', guess: 'A7F0' },
+  groups: { p: 7, g: 2 },
+  matrices: { A: [2, 1, 1, 3], s: [1, 2], noise: false },
+  walshprimer: { n: 4, f: [5, 3, 2, 4, 1, 0, 2, 3] },
+  hypothesis: { N: 100, obs: 60, tests: 1 }
 };
 
 export const PY_PRESETS = [
@@ -1130,5 +1259,128 @@ export const ACADEMY_SANDBOXES = {
       <div class="ac-row"><label>Signature 2: z₂ = ${numInput('acSgZ', z2, 0, 18, 55)}</label><span>→ s₂ = <strong style="color:var(--cyan)">${s2}</strong></span></div>
       <div class="eq-box">${ds === 0 ? 'z₂ = z₁ gives identical signatures — no new information.' : `k = (z₁ − z₂)·(s₁ − s₂)⁻¹ = ${dz}·${ds}⁻¹ ≡ <strong style="color:var(--amber)">${kRec}</strong> (mod 19)<br/>d = (s₁·k − z₁)·r⁻¹ ≡ <strong style="color:var(--emerald)">${dRec}</strong> (mod 19) ${dRec === d ? '✓ PRIVATE KEY RECOVERED' : ''}`}</div>`;
     bindNum(mount, 'acSgZ', v => { s.z2 = v; }, redraw, 0, 18);
+  },
+
+  groups(mount, redraw) {
+    const s = ST.groups;
+    const { p, g } = s;
+    const cycle = [];
+    let v = g % p;
+    for (let k = 1; k <= p; k++) { cycle.push(v); if (v === 1) break; v = (v * g) % p; }
+    const ord = cycle.length;
+    const n = p - 1;
+    const divs = [];
+    for (let d = 1; d <= n; d++) if (n % d === 0) divs.push(d);
+    const pf = [];
+    let m = n;
+    for (let d = 2; d <= m; d++) while (m % d === 0) { pf.push(d); m /= d; }
+    const sub = [...cycle].sort((a, b) => a - b);
+    mount.innerHTML = `
+      <div class="ac-row"><label>PRIME p ${numInput('acGrP', p, 3, 61, 60)}</label><label>ELEMENT g ${numInput('acGrG', g, 2, p - 1, 60)}</label><span class="mono-dim">p is snapped to the nearest prime ≤ your input (max 61)</span></div>
+      <p class="mono-dim">Cycle of g: g¹, g², g³ … mod ${p} until it returns to 1:</p>
+      <div class="ac-grid">${cycle.map((c, i) => `<span class="ac-cell ${c === 1 ? 'both' : 'on'}" title="${g}^${i + 1} mod ${p}">${c}</span>`).join('')}</div>
+      <p class="mono-dim">Divisors of p − 1 = ${n} (Lagrange: the order must be one of these):</p>
+      <div class="ac-grid">${divs.map(d => `<span class="ac-cell ${d === ord ? 'both' : ''}">${d}</span>`).join('')}</div>
+      <div class="eq-box">order of ${g} mod ${p} = <strong style="color:var(--emerald)">${ord}</strong> ${ord === n ? '→ GENERATOR (visits every non-zero hour)' : `→ subgroup {${sub.join(', ')}} of size ${ord}, and ${n} = ${ord} × ${n / ord}`}<br/>p − 1 = ${pf.join(' · ')} &nbsp;→ Pohlig–Hellman's hardest sub-search has size <strong style="color:var(--amber)">${pf[pf.length - 1]}</strong></div>
+      <p class="mono-dim">Try p = 31 (p − 1 = 2·3·5, very smooth) and compare the orders of g = 2, 3, 5. Try p = 47 (p − 1 = 2·23): only orders 1, 2, 23, 46 are possible.</p>`;
+    const isPrime = x => { if (x < 2) return false; for (let d = 2; d * d <= x; d++) if (x % d === 0) return false; return true; };
+    bindNum(mount, 'acGrP', x => { let q = x; while (q > 3 && !isPrime(q)) q--; s.p = q; if (s.g >= q) s.g = 2; }, redraw, 3, 61);
+    bindNum(mount, 'acGrG', x => { s.g = x; }, redraw, 2, p - 1);
+  },
+
+  matrices(mount, redraw) {
+    const s = ST.matrices;
+    const q = 97;
+    const md = x => ((x % q) + q) % q;
+    const [a, b, c, d] = s.A;
+    const e = s.noise ? [1, 0] : [0, 0];
+    const bv = [md(a * s.s[0] + b * s.s[1] + e[0]), md(c * s.s[0] + d * s.s[1] + e[1])];
+    const det = md(a * d - b * c);
+    const di = det ? modInv(det, q) : 0;
+    const inv = det ? [md(d * di), md(-b * di), md(-c * di), md(a * di)] : null;
+    const sol = inv ? [md(inv[0] * bv[0] + inv[1] * bv[1]), md(inv[2] * bv[0] + inv[3] * bv[1])] : null;
+    const ok = sol && sol[0] === s.s[0] && sol[1] === s.s[1];
+    const cell = id => numInput(id, s.A[['acMxA', 'acMxB', 'acMxC', 'acMxD'].indexOf(id)], 0, 96, 52);
+    mount.innerHTML = `
+      <div class="ac-row"><span>A =</span> [[${cell('acMxA')}, ${cell('acMxB')}], [${cell('acMxC')}, ${cell('acMxD')}]] &nbsp; <span>s =</span> (${numInput('acMxS0', s.s[0], 0, 96, 52)}, ${numInput('acMxS1', s.s[1], 0, 96, 52)}) &nbsp; <span class="mono-dim">q = 97</span></div>
+      <div class="ac-row"><button class="${s.noise ? 'btn-amber-sm' : 'btn-ghost-sm'}" id="acMxNoise">NOISE e = (1, 0): ${s.noise ? 'ON' : 'OFF'}</button></div>
+      <div class="cx-readout-grid" style="grid-template-columns:1fr 1fr;">
+        <div class="cx-stat"><span>PUBLISHED b = A·s${s.noise ? ' + e' : ''} mod 97</span><strong style="color:var(--amber)">(${bv.join(', ')})</strong></div>
+        <div class="cx-stat"><span>det A = ${a}·${d} − ${b}·${c} mod 97</span><strong>${det}${det ? ` &nbsp;(det⁻¹ = ${di})` : ' → NOT INVERTIBLE'}</strong></div>
+      </div>
+      <div class="eq-box">${inv ? `A⁻¹ ≡ [[${inv[0]}, ${inv[1]}], [${inv[2]}, ${inv[3]}]] (mod 97)<br/>solve: A⁻¹·b ≡ <strong style="color:${ok ? 'var(--emerald)' : 'var(--crimson)'}">(${sol.join(', ')})</strong> ${ok ? '✓ secret s recovered' : `✗ true secret was (${s.s.join(', ')}) — the error got multiplied by A⁻¹ and smeared everywhere`}` : 'det ≡ 0: the two equations carry the same information, so s is not determined.'}</div>
+      <p class="mono-dim">Toggle the noise: an error of just 1 throws the answer to a random-looking spot on the clock. That is why LWE needs lattices, not elimination.</p>`;
+    ['acMxA', 'acMxB', 'acMxC', 'acMxD'].forEach((id, i) => bindNum(mount, id, x => { s.A = s.A.map((y, j) => (j === i ? x : y)); }, redraw, 0, 96));
+    bindNum(mount, 'acMxS0', x => { s.s = [x, s.s[1]]; }, redraw, 0, 96);
+    bindNum(mount, 'acMxS1', x => { s.s = [s.s[0], x]; }, redraw, 0, 96);
+    mount.querySelector('#acMxNoise').addEventListener('click', () => { s.noise = !s.noise; redraw(); });
+  },
+
+  walshprimer(mount, redraw) {
+    const s = ST.walshprimer;
+    const n = s.n;
+    const bits = Math.log2(n);
+    const f = s.f.slice(0, n);
+    const stages = [];
+    let cur = [...f];
+    for (let h = 1; h < n; h *= 2) {
+      const nx = [...cur];
+      for (let i = 0; i < n; i += 2 * h) for (let j = i; j < i + h; j++) { nx[j] = cur[j] + cur[j + h]; nx[j + h] = cur[j] - cur[j + h]; }
+      stages.push([h, nx]);
+      cur = nx;
+    }
+    const popc = x => { let c = 0; while (x) { c += x & 1; x >>= 1; } return c; };
+    const direct = Array.from({ length: n }, (_, a) => f.reduce((acc, v, x) => acc + v * (popc(a & x) % 2 ? -1 : 1), 0));
+    const same = direct.every((v, i) => v === cur[i]);
+    let best = 1;
+    for (let a = 1; a < n; a++) if (Math.abs(cur[a]) > Math.abs(cur[best])) best = a;
+    const bin = a => a.toString(2).padStart(bits, '0');
+    mount.innerHTML = `
+      <div class="ac-pills">${[4, 8].map(k => `<button class="seg-btn ${k === n ? 'active' : ''}" data-wn="${k}">${k} ENTRIES (${Math.log2(k)} BITS)</button>`).join('')}</div>
+      <div class="ac-row">f = ${f.map((v, i) => numInput('acWf' + i, v, -9, 9, 46)).join(' ')}</div>
+      <table class="ac-table"><tr><th></th>${f.map((_, i) => `<th>${bin(i)}</th>`).join('')}<th></th></tr>
+        <tr><th>INPUT</th>${f.map(v => `<td>${v}</td>`).join('')}<td class="mono-dim">index x</td></tr>
+        ${stages.map(([h, arr], k) => `<tr><th>STAGE ${k + 1}</th>${arr.map(v => `<td${k === stages.length - 1 ? ' style="color:var(--emerald);font-weight:700"' : ''}>${v}</td>`).join('')}<td class="mono-dim">pairs ${h} apart: (a, b) → (a+b, a−b)</td></tr>`).join('')}
+      </table>
+      <div class="eq-box">output index = mask a. Largest |W(a)| for a ≠ 0: mask ${bin(best)} → <strong style="color:var(--amber)">${cur[best]}</strong><br/>direct check Σ f(x)·(±1 pattern of mask) for all ${n} masks: ${same ? '<strong style="color:var(--emerald)">matches ✓</strong>' : 'mismatch'} &nbsp;·&nbsp; work: ${n * bits} butterfly ops vs ${n * n} direct</div>
+      <p class="mono-dim">Default 4-entry example is the primer's [5, 3, 2, 4] → [14, 0, 2, 4]. Enter ±1 values (e.g. 1, 1, 1, −1 = an AND gate) to see which XOR of input bits it agrees with most.</p>`;
+    mount.querySelectorAll('[data-wn]').forEach(btn => btn.addEventListener('click', () => { s.n = Number(btn.dataset.wn); redraw(); }));
+    f.forEach((_, i) => bindNum(mount, 'acWf' + i, x => { s.f = s.f.map((y, j) => (j === i ? x : y)); }, redraw, -9, 9));
+  },
+
+  hypothesis(mount, redraw) {
+    const s = ST.hypothesis;
+    const N = s.N, obs = Math.min(s.obs, N);
+    const mu = N / 2, sd = Math.sqrt(N) / 2;
+    const z = (obs - mu) / sd;
+    const pTail = normalTail(z);
+    const fa = pTail * s.tests;
+    const eps = obs / N - 0.5;
+    const need = eps > 0 ? Math.ceil((3 / (2 * eps)) ** 2) : Infinity;
+    const verdict = z <= 0 ? ['NO EXCESS AT ALL', 'var(--crimson)'] : fa >= 0.5 ? ['LUCK EXPLAINS IT', 'var(--crimson)'] : fa >= 0.01 ? ['SUGGESTIVE — COLLECT MORE DATA', 'var(--amber)'] : ['SIGNAL (luck is very unlikely)', 'var(--emerald)'];
+    const fmtP = x => x >= 0.001 ? x.toFixed(4) : x.toExponential(2);
+    mount.innerHTML = `
+      <label class="cx-slider-row"><span>SAMPLES N = <strong style="color:var(--cyan)">${N}</strong></span><input type="range" min="10" max="10000" step="10" value="${N}" id="acHyN" /></label>
+      <div class="ac-row"><label>OBSERVED "HITS" ${numInput('acHyObs', obs, 0, N, 80)}</label><span class="mono-dim">under pure luck each sample hits with p = ½</span></div>
+      <div class="ac-pills">${[1, 256, 65536].map(t => `<button class="seg-btn ${t === s.tests ? 'active' : ''}" data-ht="${t}">${t === 1 ? 'ONE HYPOTHESIS' : `${t.toLocaleString()} KEY GUESSES`}</button>`).join('')}</div>
+      <div class="cx-readout-grid">
+        <div class="cx-stat"><span>EXPECTED N·½</span><strong>${mu}</strong></div>
+        <div class="cx-stat"><span>σ = √(N·½·½)</span><strong>${sd.toFixed(2)}</strong></div>
+        <div class="cx-stat"><span>z = (obs − exp)/σ</span><strong style="color:var(--amber)">${z.toFixed(2)}</strong></div>
+        <div class="cx-stat"><span>Pr[luck ≥ this]</span><strong>${fmtP(pTail)}</strong></div>
+      </div>
+      <div class="eq-box">expected lucky impostors among ${s.tests.toLocaleString()} test(s) = ${s.tests.toLocaleString()} × ${fmtP(pTail)} ≈ <strong>${fa < 0.01 ? fa.toExponential(1) : fa.toFixed(2)}</strong><br/>verdict: <strong style="color:${verdict[1]}">${verdict[0]}</strong>${eps > 0 ? `<br/>observed bias ε = ${eps.toFixed(4)} → samples for z ≈ 3: (3 / 2ε)² ≈ ${need.toLocaleString()}` : ''}</div>
+      <p class="mono-dim">Try N = 100, hits = 60 (z = 2): suggestive as one test, hopeless among 256 guesses. Then raise N while keeping the same 60% rate.</p>`;
+    mount.querySelector('#acHyN').addEventListener('input', e => { const nN = Number(e.target.value); s.obs = Math.round(s.obs / s.N * nN); s.N = nN; redraw(); });
+    bindNum(mount, 'acHyObs', x => { s.obs = x; }, redraw, 0, N);
+    mount.querySelectorAll('[data-ht]').forEach(btn => btn.addEventListener('click', () => { s.tests = Number(btn.dataset.ht); redraw(); }));
   }
 };
+
+// One-sided standard-normal tail Pr[Z ≥ z] (erfc approximation, relative error < 1.2e-7).
+export function normalTail(z) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.5 * x);
+  const erfc = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return z >= 0 ? erfc / 2 : 1 - erfc / 2;
+}

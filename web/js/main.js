@@ -34,6 +34,10 @@ import {
 import { runPythonExploit } from './pythonRunner.js';
 import { CodexController, CODEX_ARTICLES } from './codex.js';
 import { OP_HINTS } from './hints.js';
+import { runFullPython, isFullPythonLoaded } from './fullPython.js';
+import { MusicDeck } from './musicDeck.js';
+import { OP_TAXONOMY } from './ontology.js';
+import { DuelModal, decodeDuel, buildDuelContract, makeDuelReceipt, duelSecretKey } from './duel.js';
 import { OP_PREREQS, ACADEMY_ORDER, isPrimerComplete, clearCheckProgress, loadCheckProgress } from './academy.js';
 import { OpsMapModal, getOperativeRank } from './opsModal.js';
 import { getOpStars, renderStarsText, getRecommendedNextOp } from './ontology.js';
@@ -88,7 +92,7 @@ function createFreshOpStates() {
     bayes: { activeCh: 0, tags: [null, null, null, null, null, null] },
     walsh: { stage: 0, scores: null, fProd: null, peakKey: null, guessHex: '' },
     linear: { selA: 1, selB: 1 },
-    cpa: { scanned: false, corrs: new Array(64).fill(0), peakKey: null, guessHex: '' },
+    cpa: { scanned: false, corrs: new Array(64).fill(0), peakKey: null, guessHex: '', n: 16, wrongLocks: 0 },
     lattice: { b1: [...CONTRACTS.lattice.data.initialB1], b2: [...CONTRACTS.lattice.data.initialB2], steps: 0, reduced: false },
     bsgs: { strideM: 10, giantStep: 0, guessX: '' },
     fermat: { a: Math.ceil(Math.sqrt(CONTRACTS.fermat.data.N)), tested: false, cleaved: false, steps: 0, guessP: '' },
@@ -97,8 +101,8 @@ function createFreshOpStates() {
     pohlig: { rems: [null, null, null, null], stitchedX: null, guessX: '' },
     hastad: { combinedC: null, rootM: null, guessM: '' },
     timing: { found: '', scannedPos: -1, lastTimings: new Array(16).fill(42), peakIdx: -1, probes: 0 },
-    lwe: { scanned: false, cands: [], solved: false, recS: null, residuals: null, tries: 0 },
-    hnp: { scanned: false, rows: [], reduced: false, recD: null },
+    lwe: { scanned: false, cands: [], solved: false, recS: null, residuals: null, tries: 0, e0: 0, e1: 0, wrong: 0 },
+    hnp: { scanned: false, rows: [], reduced: false, recD: null, guessD: '', picked: null, wrong: 0 },
     ecc: { rems: [null, null, null], stitchedD: null, guessD: '' },
     sattrail: { scanned: false, selectedBit: 0 },
     lean: { proven: [false, false, false], activeIdx: 0 },
@@ -153,7 +157,13 @@ const appEl = $('app');
 const audio = new CyberAudioEngine();
 const osc = new SignalOscilloscope($('oscCanvas'));
 const codex = new CodexController(audio);
-codex.onClose = () => renderPaper();
+codex.onClose = () => { renderPaper(); music.setContext(musicContextFor(appState.contractId)); };
+codex.onOpen = () => music.setContext('academy');
+const music = new MusicDeck(audio);
+function musicContextFor(id) {
+  const tier = OP_TAXONOMY[id]?.tier ?? 1;
+  return tier >= 3 ? 'lattice' : 'hunt';
+}
 const drillModal = new SpeedDrillModal(audio);
 const forgeModal = new CipherForgeModal(audio, customContract => {
   FORGED_CONTRACT = customContract;
@@ -164,6 +174,22 @@ const forgeModal = new CipherForgeModal(audio, customContract => {
   if (customContract.baseMode === 'ecdsa') appState.ecdsa = { solvedK: false, solvedD: false, recK: null, recD: null, guessD: '' };
   switchContract('forged');
 });
+
+let duelStartedAt = 0, duelHintsUsed = 0;
+function launchDuel(duel) {
+  const dc = buildDuelContract(duel);
+  FORGED_CONTRACT = dc;
+  appState.solved.forged = false;
+  appState.pythonBuffers.forged = buildChallengeScaffold(dc.starterPython);
+  if (dc.baseMode === 'xor') appState.xor = { mask: 0x00, cribUsed: false, queries: 0 };
+  if (dc.baseMode === 'speck') appState.speck = { computedPre: false, recoveredKey: null, diffPulse: false, guessHex: '' };
+  if (dc.baseMode === 'ecdsa') appState.ecdsa = { solvedK: false, solvedD: false, recK: null, recD: null, guessD: '' };
+  duelStartedAt = performance.now();
+  duelHintsUsed = 0;
+  switchContract('forged');
+  logTerminal(`> [DUEL] Clock started. Same seed, same cipher as your opponent — break it fast, with as few hints and queries as you can.`);
+}
+const duelModal = new DuelModal({ audio, onStart: launchDuel });
 
 function resetAllProgress() {
   try {
@@ -293,6 +319,95 @@ function markBreached(contractId, score, viaPython = false) {
   if (!wasSolved) audio.playBreachChord();
   else audio.playClick(880, 0.22);
   showBreachToast(contractId);
+  if (contractId === 'forged' && c?.isDuel && !wasSolved) {
+    makeDuelReceipt({
+      duel: c.duel, solveMs: performance.now() - duelStartedAt,
+      queries: score?.queries ?? 0, ops: score?.ops ?? 0, lines: score?.lines ?? 0,
+      usedHints: duelHintsUsed, mode: viaPython ? 'python' : 'manual', recoveredKey: duelSecretKey(c)
+    }).then(r => { logTerminal(`> [DUEL RECEIPT] ${r}`); duelModal.openResults(r); });
+  }
+}
+
+// ============================================================================
+// GUIDED PATH — alternates Academy primers with the ops that use them
+// ============================================================================
+function isGuidedOn() {
+  try { return localStorage.getItem('nullspace_guided_v1') !== 'off'; } catch { return true; }
+}
+function getGuidedNext() {
+  const prog = loadCheckProgress();
+  for (const op of CONTRACT_ORDER) {
+    if (appState.solved[op]) continue;
+    for (const pid of OP_PREREQS[op] || []) {
+      const art = CODEX_ARTICLES[pid];
+      if (art && art.tier === 'ACADEMY' && !isPrimerComplete(pid, prog)) return { type: 'primer', id: pid, forOp: op };
+    }
+    return { type: 'op', id: op };
+  }
+  return { type: 'done', id: 'beyond' };
+}
+function guidedLabel(step) {
+  if (step.type === 'primer') return `LESSON · ${CODEX_ARTICLES[step.id].title}`;
+  if (step.type === 'op') return `${CONTRACTS[step.id].code} · ${CONTRACTS[step.id].name}`;
+  return 'BEYOND NULLSPACE · your research path';
+}
+function followGuided(step = getGuidedNext()) {
+  audio.playClick(620, 0.08);
+  if (step.type === 'op') {
+    codex.overlay && !codex.overlay.classList.contains('hidden') && codex.close();
+    switchContract(step.id);
+  } else {
+    codex.open(step.id, 'intuition', appState.solved);
+  }
+}
+codex.onContinue = () => followGuided();
+codex.getGuidedNext = () => (isGuidedOn() ? { ...getGuidedNext(), label: guidedLabel(getGuidedNext()) } : null);
+
+// Struggle coach: after repeated wrong answers, point at the idea the player is missing.
+const failCounts = {};
+let coachTimer = null;
+function primerForStruggle(opId) {
+  const prog = loadCheckProgress();
+  const pre = OP_PREREQS[opId] || [];
+  return pre.find(pid => CODEX_ARTICLES[pid]?.tier === 'ACADEMY' && !isPrimerComplete(pid, prog)) || pre[pre.length - 1] || null;
+}
+function showCoach(opId, n) {
+  const pid = primerForStruggle(opId);
+  let el = document.getElementById('coachToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'coachToast';
+    el.className = 'breach-toast coach-toast';
+    ($('breachToast')?.parentNode || document.body).appendChild(el);
+  }
+  const art = pid ? CODEX_ARTICLES[pid] : null;
+  el.innerHTML = `
+    <div class="bt-left">
+      <div class="bt-kicker">${n >= 4 ? 'STILL STUCK? THAT IS HOW LEARNING FEELS' : 'STUCK? TOTALLY NORMAL'}</div>
+      <div class="bt-title" style="font-size:12px;">${art ? `The idea behind this op is in <em>${art.title}</em>.` : 'Try the next hint rung.'}</div>
+    </div>
+    <div class="bt-actions">
+      ${art ? '<button class="btn-primary-sm" data-coach="lesson">OPEN LESSON</button>' : ''}
+      ${appState.hintLevel < 3 ? `<button class="btn-amber-sm" data-coach="hint">HINT ${appState.hintLevel + 1}/3</button>` : ''}
+      <button class="btn-ghost-sm" data-coach="close">✕</button>
+    </div>`;
+  el.classList.remove('hidden');
+  el.querySelector('[data-coach="lesson"]')?.addEventListener('click', () => { el.classList.add('hidden'); codex.open(pid, 'intuition', appState.solved); });
+  el.querySelector('[data-coach="hint"]')?.addEventListener('click', () => { el.classList.add('hidden'); $('btnRevealHint').click(); });
+  el.querySelector('[data-coach="close"]').addEventListener('click', () => el.classList.add('hidden'));
+  if (coachTimer) clearTimeout(coachTimer);
+  coachTimer = setTimeout(() => el.classList.add('hidden'), 14000);
+}
+{
+  const rawSpark = audio.playSpark.bind(audio);
+  audio.playSpark = (intensity = 1, ...rest) => {
+    rawSpark(intensity, ...rest);
+    const id = appState.contractId;
+    if (intensity >= 3 && id && !appState.solved[id] && CONTRACTS[id]) {
+      failCounts[id] = (failCounts[id] || 0) + 1;
+      if (failCounts[id] === 2 || failCounts[id] === 4) showCoach(id, failCounts[id]);
+    }
+  };
 }
 
 let toastTimer = null;
@@ -304,8 +419,16 @@ function showBreachToast(contractId) {
   const nextOp = CONTRACTS[recId];
   $('btKicker').textContent = `${c.code} BREACHED · ${renderStarsText(stars)}`;
   $('btModule').textContent = `UNLOCKED: ${c.rewardModule}`;
-  $('btnToastNext').textContent = nextOp && !appState.solved[recId] ? `NEXT: ${nextOp.code} ▸` : 'OPS MAP ◈';
-  $('btnToastNext').dataset.nextTarget = nextOp && !appState.solved[recId] ? recId : 'ops';
+  const g = isGuidedOn() ? getGuidedNext() : null;
+  if (g && g.type === 'primer') {
+    $('btnToastNext').textContent = 'NEXT: LESSON ▸';
+    $('btnToastNext').title = guidedLabel(g);
+    $('btnToastNext').dataset.nextTarget = `primer:${g.id}`;
+  } else {
+    $('btnToastNext').textContent = nextOp && !appState.solved[recId] ? `NEXT: ${nextOp.code} ▸` : 'OPS MAP ◈';
+    $('btnToastNext').title = '';
+    $('btnToastNext').dataset.nextTarget = nextOp && !appState.solved[recId] ? recId : 'ops';
+  }
   $('breachToast').classList.remove('hidden');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('breachToast').classList.add('hidden'), 8500);
@@ -519,7 +642,7 @@ function syncVisuals() {
   } else if (mode === 'bayes') {
     const ch = c.data.channels[appState.bayes.activeCh];
     const { llr, bitMeans } = computeChannelBayesLLR(ch.pairs);
-    scene3d.updateBayesVisuals(appState.bayes.activeCh, bitMeans, llr, appState.bayes.tags, breached);
+    scene3d.updateBayesVisuals(appState.bayes.activeCh, bitMeans, breached ? llr : null, appState.bayes.tags, breached);
   } else if (mode === 'walsh') {
     const vals = appState.walsh.stage === 2
       ? appState.walsh.scores
@@ -597,7 +720,25 @@ function renderPaper() {
     const done = art.tier === 'ACADEMY' ? isPrimerComplete(pid, checkProg) : codex.isConceptMastered(pid);
     return `<button class="prereq-chip ${done ? 'done' : ''}" data-codex="${pid}" title="${art.summary.replace(/"/g, '&quot;')}">${done ? '✓ ' : ''}${art.title}</button>`;
   }).join('')}</div>` : '';
-  $('paperHtml').innerHTML = (appState.paperMode === 'field' ? prereqHtml : '') + (appState.paperMode === 'field' ? c.paperFieldNotes : c.paperRigour);
+  let guideHtml = '';
+  if (appState.paperMode === 'field' && CONTRACTS[id]) {
+    if (isGuidedOn()) {
+      const g = getGuidedNext();
+      const here = g.type === 'op' && g.id === id;
+      guideHtml = `<div class="guided-strip">
+        <span class="guided-lbl">GUIDED PATH</span>
+        <span class="guided-next">${here ? 'You are on the recommended op — go for it.' : `Next: ${guidedLabel(g)}`}</span>
+        ${here ? '' : '<button class="btn-amber-sm" id="btnGuidedGo">GO ▸</button>'}
+        <button class="btn-ghost-sm" id="btnGuidedOff" title="Hide the guided path (you can turn it back on in the Ops Map)">HIDE</button>
+      </div>`;
+    } else {
+      guideHtml = '<div class="guided-strip off"><button class="btn-ghost-sm" id="btnGuidedOn">SHOW GUIDED PATH</button></div>';
+    }
+  }
+  $('paperHtml').innerHTML = guideHtml + (appState.paperMode === 'field' ? prereqHtml : '') + (appState.paperMode === 'field' ? c.paperFieldNotes : c.paperRigour);
+  $('btnGuidedGo')?.addEventListener('click', () => followGuided());
+  $('btnGuidedOff')?.addEventListener('click', () => { try { localStorage.setItem('nullspace_guided_v1', 'off'); } catch {} renderPaper(); });
+  $('btnGuidedOn')?.addEventListener('click', () => { try { localStorage.removeItem('nullspace_guided_v1'); } catch {} renderPaper(); });
   $('marginNoteText').textContent = c.marginNote;
 
   const intelCard = $('intelDropCard');
@@ -708,7 +849,7 @@ function renderProbeDock() {
         logTerminal([`> Verified XOR mask ${hex2(mask)} -> "${c.data.plaintext}"!`, `> [LOCK BREACHED]`]);
         renderAll();
       } else {
-        audio.playSpark(1);
+        audio.playSpark(3);
         logTerminal(`> Mask ${hex2(mask)} gives "${decoded}" — align all 8 bits where C[0] ≠ '${cribChar}'!`);
       }
     });
@@ -773,7 +914,7 @@ function renderProbeDock() {
         markBreached('stream', { queries: Math.max(2, appState.stream.queries), ops: Math.max(2, appState.stream.queries), lines: 5 });
         logTerminal([`> Verified both independent streams! K0=${hex2(k0)}, K1=${hex2(k1)} -> "${c.data.plaintext}"`, `> [LOCK BREACHED]`]);
       } else {
-        audio.playSpark(2);
+        audio.playSpark(3);
         logTerminal(`> Still scrambled ("${decoded}"). Hint: compute 0x17 ^ 0x4D for K0 and 0x79 ^ 0x45 for K1!`);
       }
       renderAll();
@@ -930,8 +1071,15 @@ function renderProbeDock() {
     const chs = c.data.channels;
     const active = appState.bayes.activeCh;
     const ch = chs[active];
-    const { llr } = computeChannelBayesLLR(ch.pairs);
+    const { llr, bitMeans } = computeChannelBayesLLR(ch.pairs);
     const taggedCount = appState.bayes.tags.filter(t => t !== null).length;
+    const nPairs = ch.pairs.length;
+    // The four most telling bits of the peeled difference Δy₃ (probabilities measured on 20,000 real 4-round pairs)
+    const telltale = [1, 15, 0, 8].map(b => {
+      const ones = Math.round(bitMeans[b] * nPairs);
+      const pReal = SPECK4_BIT_PROBS[b];
+      return `<tr><td>bit ${b}</td><td>${Math.round(pReal * 100)}%</td><td>50%</td><td style="color:var(--amber);font-weight:800">${ones} / ${nPairs}</td><td>${(pReal * nPairs).toFixed(0)}</td><td>${nPairs / 2}</td></tr>`;
+    }).join('');
 
     const chButtons = chs.map((item, idx) => {
       const tag = appState.bayes.tags[idx];
@@ -945,10 +1093,12 @@ function renderProbeDock() {
     dock.innerHTML = `
       <div class="decoded-strip">
         <span>${ch.name}</span>
-        <span style="color:${llr > 0 ? 'var(--amber)' : 'var(--cyan)'};font-weight:800;">
-          BAYES LLR = ${llr >= 0 ? '+' : ''}${llr.toFixed(1)} bits (${llr > 0 ? 'GOLD POLES' : 'FLAT EQUATOR'})
-        </span>
+        <span style="font-weight:800;color:${breached ? 'var(--emerald)' : 'var(--cyan)'};">${breached ? `BAYES LLR = ${llr >= 0 ? '+' : ''}${llr.toFixed(1)} bits` : 'COMPARE OBSERVED COUNTS WITH BOTH HYPOTHESES'}</span>
       </div>
+      <table class="ac-table" style="margin:4px 0;">
+        <tr><th>Δy₃ bit</th><th>Pr[1] if REAL</th><th>Pr[1] if RANDOM</th><th>OBSERVED 1s</th><th>expect REAL</th><th>expect RANDOM</th></tr>
+        ${telltale}
+      </table>
       <div class="bit-row" style="grid-template-columns:repeat(6,1fr);">${chButtons}</div>
       <div class="probe-actions">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -979,7 +1129,7 @@ function renderProbeDock() {
         logTerminal([`> All 6 channels classified 100% accurately!`, `> [BAYES MIRROR BREACHED]`]);
       } else {
         audio.playSpark(4);
-        logTerminal(`> Classification mismatch! Look at the 3D sphere: LLR > 0 (polarized gold poles) = REAL SPECK; LLR < 0 (flat cyan equator) = DECOY.`);
+        logTerminal(`> Classification mismatch! For each channel, are the observed counts closer to the REAL column or to the RANDOM column (about half)? Satellites far from the sphere's equator = strongly biased bits.`);
       }
       renderAll();
     };
@@ -1078,52 +1228,66 @@ function renderProbeDock() {
     });
     $('btnLinNext')?.addEventListener('click', () => switchContract(nextId || 'bsgs'));
   } else if (id === 'cpa') {
-    const scanned = appState.cpa.scanned || breached;
+    // Realistic low-SNR bench: the player decides how many traces to capture and when the lead is trustworthy.
+    const st = appState.cpa;
+    const nTr = Math.min(st.n || 16, c.data.traces.length);
+    const scanned = st.scanned || breached;
     const ranked = scanned
-      ? appState.cpa.corrs.map((r, k) => ({ k, r })).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 4)
+      ? st.corrs.map((r, k) => ({ k, r })).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 5)
       : [];
+    const lead = ranked.length > 1 ? Math.abs(ranked[0].r) - Math.abs(ranked[1].r) : 0;
+    const noiseFloor = 1 / Math.sqrt(nTr); // ~1σ of |r| for an unrelated guess
     dock.innerHTML = `
       <div class="speck-grid">
-        <div class="speck-cell"><div class="speck-k">POWER TRACES</div><div class="speck-v">48 CAPTURED</div></div>
-        <div class="speck-cell"><div class="speck-k">TOP SONAR SPIKE</div><div class="speck-v">${ranked.length ? `|r| = ${Math.abs(ranked[0].r).toFixed(3)}` : 'UNSCANNED'}</div></div>
+        <div class="speck-cell"><div class="speck-k">TRACES CAPTURED</div><div class="speck-v">${nTr} / ${c.data.traces.length}</div></div>
+        <div class="speck-cell"><div class="speck-k">NOISE FLOOR ≈ 1/√N</div><div class="speck-v">${noiseFloor.toFixed(3)}</div></div>
         <div class="speck-cell"><div class="speck-k">MODEL</div><div class="speck-v">HW(SBox(pt^k))</div></div>
         <div class="speck-cell ${breached ? 'breached' : 'key-cell'}"><div class="speck-k">HARDWARE KEY</div><div class="speck-v">${breached ? hex2(c.data.secretKey) : 'DEDUCE KEY'}</div></div>
       </div>
+      ${ranked.length ? `<div class="cand-grid">${ranked.map((t, i) => `<div class="cand-btn" style="cursor:default">#${i + 1} k=${hex2(t.k)} · r=${t.r >= 0 ? '+' : ''}${t.r.toFixed(3)}</div>`).join('')}</div>
+      <div class="mono-dim" style="margin:4px 0;">Gap between #1 and #2: ${lead.toFixed(3)} (= ${(lead / noiseFloor).toFixed(1)}× the noise floor). Wrong keys throw "ghost" peaks; with few traces a ghost can win by luck.</div>` : '<div class="mono-dim">The bench is noisy (realistic). Scan, judge whether the leader is trustworthy, capture more traces if not, then lock. A wrong lock alerts the target.</div>'}
       <div class="deduce-row">
-        <button class="btn-amber-sm" id="btnCpaScan">1. RUN PEARSON SONAR (64 KEYS)</button>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="btn-amber-sm" id="btnCpaScan">1. RUN PEARSON SONAR (${nTr} TRACES)</button>
+          <button class="btn-ghost-sm" id="btnCpaMore" ${nTr >= c.data.traces.length ? 'disabled' : ''}>+16 TRACES</button>
+        </div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <input id="inpCpaKey" class="deduce-input" placeholder="0x.." value="${breached ? hex2(c.data.secretKey) : (appState.cpa.guessHex || '')}" style="width:76px;" />
+          <input id="inpCpaKey" class="deduce-input" placeholder="0x.." value="${breached ? hex2(c.data.secretKey) : (st.guessHex || '')}" style="width:76px;" />
           <button class="btn-primary-sm" id="btnCpaLock">${breached ? 'NEXT ▸' : '2. LOCK KEY'}</button>
         </div>
       </div>
     `;
-    $('inpCpaKey').addEventListener('input', e => { appState.cpa.guessHex = e.target.value; });
-    $('btnCpaScan').addEventListener('click', () => {
-      appState.cpa.corrs = scoreCPACandidates(c.data.plaintexts, c.data.traces);
-      appState.cpa.scanned = true;
+    $('inpCpaKey').addEventListener('input', e => { st.guessHex = e.target.value; });
+    const scan = () => {
+      st.corrs = scoreCPACandidates(c.data.plaintexts.slice(0, nTr), c.data.traces.slice(0, nTr));
+      st.scanned = true;
       let bestK = 0;
-      for (let k = 1; k < 64; k++) if (Math.abs(appState.cpa.corrs[k]) > Math.abs(appState.cpa.corrs[bestK])) bestK = k;
-      appState.cpa.peakKey = bestK;
-      const top4 = appState.cpa.corrs.map((r, k) => ({ k, r })).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 4);
+      for (let k = 1; k < 64; k++) if (Math.abs(st.corrs[k]) > Math.abs(st.corrs[bestK])) bestK = k;
+      st.peakKey = bestK;
       audio.playClick(820, 0.2);
-      osc.setState(0.92, 0.9);
-      logTerminal([
-        `> Correlated 48 voltage traces across all 64 candidate keys:`,
-        ...top4.map(t => `  k = ${hex2(t.k)} -> Pearson r = ${t.r.toFixed(3)}`),
-        `> Read the massive outlier spike above and enter its hex key to unlock!`
-      ]);
+      osc.setState(Math.min(0.95, 0.4 + nTr / 300), 0.9);
+      logTerminal(`> Correlated ${nTr} traces against all 64 key guesses. Leader ${hex2(bestK)} (|r| = ${Math.abs(st.corrs[bestK]).toFixed(3)}). Is that lead bigger than the noise?`);
+      renderAll();
+    };
+    $('btnCpaScan').addEventListener('click', scan);
+    $('btnCpaMore').addEventListener('click', () => {
+      st.n = Math.min(c.data.traces.length, nTr + 16);
+      st.scanned = false;
+      audio.playClick(540, 0.08);
+      logTerminal(`> Captured 16 more traces (${st.n} total). Re-run the sonar.`);
       renderAll();
     });
     $('btnCpaLock').addEventListener('click', () => {
       if (breached) { switchContract(nextId || 'bellcore'); return; }
-      if (!appState.cpa.scanned) { audio.playSpark(2); logTerminal('> Run the Pearson Sonar first!'); return; }
+      if (!st.scanned) { audio.playSpark(2); logTerminal('> Run the Pearson Sonar first!'); return; }
       const parsed = parseInt(($('inpCpaKey').value || '').trim().replace(/^0x/i, ''), 16);
       if (parsed === c.data.secretKey) {
-        markBreached('cpa', { queries: 48, ops: 3072, lines: 10 });
-        logTerminal([`> Smartcard key ${hex2(c.data.secretKey)} verified!`, `> [CHES SIDE-CHANNEL BREACHED]`]);
+        markBreached('cpa', { queries: nTr + 16 * (st.wrongLocks || 0), ops: 64 * nTr, lines: 10 });
+        logTerminal([`> Smartcard key ${hex2(c.data.secretKey)} verified with ${nTr} traces${st.wrongLocks ? ` after ${st.wrongLocks} false lock(s)` : ''}!`, `> [CHES SIDE-CHANNEL BREACHED]`]);
       } else {
+        st.wrongLocks = (st.wrongLocks || 0) + 1;
         audio.playSpark(4);
-        logTerminal(`> Wrong key! Inspect the terminal sonar list for the key with |r| > 0.95.`);
+        logTerminal(`> ${Number.isNaN(parsed) ? 'Enter a hex key' : hex2(parsed)} is a ghost! With ${nTr} traces the noise floor is ≈${noiseFloor.toFixed(2)} — a lead smaller than ~2× that can be luck. Capture more traces and re-scan.`);
       }
       renderAll();
     });
@@ -1751,104 +1915,111 @@ function renderProbeDock() {
       else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
     });
   } else if (id === 'lwe') {
+    // The player picks an error hypothesis, solves the 2×2 system, and judges the residuals of the other 10 equations.
     const { q, samples, secretS } = c.data;
-    const solved = appState.lwe.solved || breached;
-    const cands = appState.lwe.cands || [];
-    const candHtml = cands.length
-      ? `<div class="cand-grid">${cands.map((cd, i) => `<button class="cand-btn ${solved && cd.maxErr <= 1 ? 'correct' : ''}" data-lwe-pick="${i}">e=(${cd.e0},${cd.e1}) → s=(${cd.s0},${cd.s1}) · max|r|=${cd.maxErr}</button>`).join('')}</div>`
-      : `<div class="mono-dim">Click STEP 1 to invert all 9 bounded error hypotheses (e₀, e₁) ∈ {-1, 0, +1}² mod 97 and inspect residuals.</div>`;
+    const st = appState.lwe;
+    const solved = st.solved || breached;
+    const [a00, a01, b0] = samples[0];
+    const [a10, a11, b1] = samples[1];
+    const det = (((a00 * a11 - a01 * a10) % q) + q) % q;
+    const detInv = modInv(det, q);
+    const e0 = st.e0 ?? 0, e1 = st.e1 ?? 0;
+    const r0 = b0 - e0, r1 = b1 - e1;
+    const s0 = ((((a11 * r0 - a01 * r1) * detInv) % q) + q) % q;
+    const s1 = ((((-a10 * r0 + a00 * r1) * detInv) % q) + q) % q;
+    const sc = scoreLweCandidate(samples, s0, s1, q);
+    const rest = sc.residuals.slice(2);
+    const eBtn = (which, v) => `<button class="seg-btn ${((which === 0 ? e0 : e1) === v) ? 'active' : ''}" data-lwe-e="${which}:${v}">${v > 0 ? '+' : ''}${v}</button>`;
     dock.innerHTML = `
-      ${candHtml}
+      <div class="decoded-strip" style="flex-wrap:wrap;gap:8px;">
+        <span>Guess the noise on equations 1–2:</span>
+        <span>e₀ <span class="segmented">${[-1, 0, 1].map(v => eBtn(0, v)).join('')}</span></span>
+        <span>e₁ <span class="segmented">${[-1, 0, 1].map(v => eBtn(1, v)).join('')}</span></span>
+      </div>
+      <div class="eq-box" style="margin:4px 0;font-size:11px;">Solve A·s ≡ b − e (mod ${q}) with det = ${det}, det⁻¹ = ${detInv} → <strong style="color:var(--amber)">s = (${s0}, ${s1})</strong></div>
+      <div class="mono-dim">Residuals bᵢ − ⟨aᵢ, s⟩ (centered mod ${q}) on the other ${rest.length} equations:</div>
+      <div class="ac-grid">${rest.map(r => `<span class="ac-cell ${Math.abs(r) <= 1 ? 'on' : 'hit'}">${r > 0 ? '+' : ''}${r}</span>`).join('')}</div>
       <div class="probe-actions">
-        <button class="btn-amber-sm" id="btnLweScan">1. INVERT 9 ERROR HYPOTHESES</button>
-        <button class="btn-primary-sm" id="btnLweNext">${solved ? 'NEXT: HNP 6D LLL ▸' : 'OPEN PYTHON 3 ▸'}</button>
+        <span class="mono-dim">Real LWE noise is tiny (−1, 0 or +1). Does this s explain every equation?</span>
+        <button class="btn-primary-sm" id="btnLweLock">${solved ? 'NEXT: HNP 6D LLL ▸' : `LOCK s = (${s0}, ${s1})`}</button>
       </div>
     `;
-    $('btnLweScan').addEventListener('click', () => {
-      const [a00, a01, b0] = samples[0];
-      const [a10, a11, b1] = samples[1];
-      const det = (((a00 * a11 - a01 * a10) % q) + q) % q;
-      const detInv = modInv(det, q);
-      const list = [];
-      for (const e0 of [-1, 0, 1]) {
-        for (const e1 of [-1, 0, 1]) {
-          const r0 = b0 - e0, r1 = b1 - e1;
-          const s0 = ((((a11 * r0 - a01 * r1) * detInv) % q) + q) % q;
-          const s1 = ((((-a10 * r0 + a00 * r1) * detInv) % q) + q) % q;
-          const sc = scoreLweCandidate(samples, s0, s1, q);
-          list.push({ e0, e1, s0, s1, maxErr: sc.maxErr, residuals: sc.residuals });
-        }
-      }
-      appState.lwe.scanned = true;
-      appState.lwe.cands = list;
-      audio.playClick(620, 0.14);
-      logTerminal(`> Computed all 9 candidate vectors s=(s₀,s₁) mod 97. Click the UNIQUE hypothesis whose max residual ≤ 1!`);
-      renderAll();
-    });
-    dock.querySelectorAll('[data-lwe-pick]').forEach(btn => {
+    dock.querySelectorAll('[data-lwe-e]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const cd = appState.lwe.cands[Number(btn.dataset.lwePick)];
-        if (cd.maxErr <= 1 && cd.s0 === secretS[0] && cd.s1 === secretS[1]) {
-          appState.lwe = { ...appState.lwe, solved: true, recS: [cd.s0, cd.s1], residuals: cd.residuals, tries: 9 };
-          markBreached('lwe', { queries: 12, ops: 126, lines: 18 });
-          logTerminal(`> Locked LWE hyperplane s=(${cd.s0}, ${cd.s1}) with max residual = ${cd.maxErr}! [POST-QUANTUM TOY-LWE BREACHED]`);
-        } else {
-          appState.lwe.residuals = cd.residuals;
-          audio.playSpark(4);
-          logTerminal(`> Candidate s=(${cd.s0}, ${cd.s1}) fails: max residual = ${cd.maxErr} > 1 (noise cloud stays scattered)!`);
-        }
+        const [w, v] = btn.dataset.lweE.split(':').map(Number);
+        if (w === 0) st.e0 = v; else st.e1 = v;
+        st.tries = (st.tries || 0) + 1;
+        st.residuals = null;
+        audio.playClick(480 + v * 60, 0.07);
         renderAll();
       });
     });
-    $('btnLweNext').addEventListener('click', () => {
-      if (solved) switchContract(nextId || 'hnp');
-      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+    $('btnLweLock').addEventListener('click', () => {
+      if (solved) { switchContract(nextId || 'hnp'); return; }
+      if (s0 === secretS[0] && s1 === secretS[1]) {
+        appState.lwe = { ...st, solved: true, recS: [s0, s1], residuals: sc.residuals };
+        markBreached('lwe', { queries: 12, ops: 14 * Math.max(1, st.tries || 1), lines: 18 });
+        logTerminal(`> Every residual is in {−1, 0, +1}: s = (${s0}, ${s1}) explains all 12 noisy equations. [POST-QUANTUM TOY-LWE BREACHED]`);
+      } else {
+        st.wrong = (st.wrong || 0) + 1;
+        st.residuals = sc.residuals;
+        audio.playSpark(4);
+        logTerminal(`> s = (${s0}, ${s1}) leaves residuals as large as ${sc.maxErr} — far bigger than the ±1 noise. Wrong noise guess; try another (e₀, e₁).`);
+      }
+      renderAll();
     });
   } else if (id === 'hnp') {
+    // The player reads the reduced basis, picks the row that encodes the key, and converts it to d themselves.
     const { n, B, privKeyD, basis, sigs } = c.data;
-    const ok = appState.hnp.reduced || breached;
-    const rows = appState.hnp.rows || [];
+    const st = appState.hnp;
+    const ok = st.reduced || breached;
+    const rows = st.rows || [];
+    const fmt = v => (Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v.toFixed(4));
     const rowsHtml = rows.length
-      ? `<div class="cand-grid">${rows.map((r, idx) => `<button class="cand-btn ${ok && r.isTarget ? 'correct' : ''}" data-hnp-row="${idx}">Row ${idx}: |v₅|=${Math.round(Math.abs(r.row[5]))} · v₄=${r.row[4].toFixed(1)}</button>`).join('')}</div>`
-      : `<div class="mono-dim">Step 1 runs real 6×6 LLL. Step 2: spot the unique short row with |v₅| = B (64) to extract d!</div>`;
+      ? `<table class="ac-table" style="margin:4px 0;"><tr><th>row</th><th>v₀</th><th>v₁</th><th>v₂</th><th>v₃</th><th>v₄</th><th>v₅</th></tr>
+          ${rows.map((r, idx) => `<tr data-hnp-row="${idx}" style="cursor:pointer;${st.picked === idx ? 'background:rgba(255,176,32,.14)' : ''}"><th>${idx}</th>${r.row.map(v => `<td>${fmt(v)}</td>`).join('')}</tr>`).join('')}</table>
+         <div class="mono-dim">Kannan embedding: the key row looks like (k₀−32, k₁−32, k₂−32, k₃−32, d·B/n, ±B) with B = ${B}, n = ${n}. So d ≡ ±v₄·n/B (mod n), using the sign of v₅.</div>`
+      : `<div class="mono-dim">Step 1 runs a real 6×6 LLL reduction on the lattice built from 4 biased signatures. Then find the row that encodes the key and convert it to d yourself.</div>`;
     dock.innerHTML = `
       ${rowsHtml}
-      <div class="probe-actions">
+      <div class="deduce-row">
         <button class="btn-amber-sm" id="btnHnpLll">1. RUN 6×6 LLL REDUCTION</button>
-        <button class="btn-primary-sm" id="btnHnpNext">${ok ? 'NEXT: SAT TRAIL ▸' : 'OPEN PYTHON 3 ▸'}</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="inpHnpD" class="deduce-input" placeholder="d = ?" value="${ok ? privKeyD : (st.guessD || '')}" style="width:90px;" ${rows.length ? '' : 'disabled'} />
+          <button class="btn-primary-sm" id="btnHnpNext">${ok ? 'NEXT: SAT TRAIL ▸' : '2. VERIFY d'}</button>
+        </div>
       </div>
     `;
     $('btnHnpLll').addEventListener('click', () => {
       const red = lllReduce(basis, 0.99);
-      appState.hnp.scanned = true;
-      appState.hnp.rows = red.map(row => {
-        const sign = row[5] >= 0 ? 1 : -1;
-        const cand = ((Math.round((sign * row[4] * n) / B) % n) + n) % n;
-        const isTarget = Math.abs(Math.abs(row[5]) - B) < 1e-4 && sigs.every(sg => (((sg.u + sg.t * cand) % n) + n) % n < B);
-        return { row, cand, isTarget };
-      });
+      st.scanned = true;
+      st.rows = red.map(row => ({ row }));
       audio.playClick(640, 0.14);
-      logTerminal(`> 6×6 LLL reduced the Kannan HNP basis! Inspect the 6 rows above and click the unique row with |v₅| = 64!`);
+      logTerminal(`> 6×6 LLL reduced the Kannan HNP basis. Find the row whose last entry is ±${B}, then compute d = ±v₄·n/B mod n.`);
       renderAll();
     });
-    dock.querySelectorAll('[data-hnp-row]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const item = appState.hnp.rows[Number(btn.dataset.hnpRow)];
-        if (item.isTarget && item.cand === privKeyD) {
-          appState.hnp.reduced = true;
-          appState.hnp.recD = item.cand;
-          markBreached('hnp', { queries: 4, ops: 64, lines: 15 });
-          logTerminal(`> Row extracted ECDSA private key d = ${item.cand} (all 4 nonces < 64 verified)! [HNP BREACHED]`);
-        } else {
-          audio.playSpark(4);
-          logTerminal(`> That lattice row has |v₅|=${Math.round(Math.abs(item.row[5]))} ≠ 64 — pick the row where the Kannan scale |v₅| equals B = 64!`);
-        }
-        renderAll();
-      });
+    dock.querySelectorAll('[data-hnp-row]').forEach(tr => {
+      tr.addEventListener('click', () => { st.picked = Number(tr.dataset.hnpRow); audio.playClick(560, 0.06); renderAll(); });
     });
+    $('inpHnpD').addEventListener('input', e => { st.guessD = e.target.value; });
     $('btnHnpNext').addEventListener('click', () => {
-      if (ok) switchContract(nextId || 'sattrail');
-      else { appState.workbenchMode = 'python'; appState.mobileTab = 'python'; renderAll(); }
+      if (ok) { switchContract(nextId || 'sattrail'); return; }
+      if (!rows.length) { audio.playSpark(2); logTerminal('> Run the LLL reduction first.'); return; }
+      const d = Number.parseInt(($('inpHnpD').value || '').trim(), 10);
+      const nonceOk = Number.isInteger(d) && sigs.every(sg => (((sg.u + sg.t * d) % n) + n) % n < B);
+      if (d === privKeyD && nonceOk) {
+        st.reduced = true;
+        st.recD = d;
+        markBreached('hnp', { queries: 4, ops: 64, lines: 15 });
+        logTerminal(`> d = ${d} makes all 4 nonces kᵢ = uᵢ + tᵢ·d (mod n) smaller than ${B} — exactly the leak. [HNP BREACHED]`);
+      } else {
+        st.wrong = (st.wrong || 0) + 1;
+        audio.playSpark(4);
+        logTerminal(Number.isInteger(d)
+          ? `> d = ${d} gives nonces ${sigs.map(sg => (((sg.u + sg.t * d) % n) + n) % n).join(', ')} — they should all be < ${B}. Check the row (last entry ±${B}), the sign, rounding, and reduce mod ${n}.`
+          : '> Enter d as a whole number.');
+      }
+      renderAll();
     });
   } else if (id === 'ecc') {
     const { p, a, probes, secretD } = c.data;
@@ -2748,12 +2919,12 @@ function executePython() {
     };
   }
 
-  const res = runPythonExploit(code, env);
+  const finish = res => {
   $('termOpCount').textContent = `OPS: ${res.ops}`;
 
   if (!res.ok) {
     audio.playSpark(4);
-    logTerminal([`> [PYTHON ERROR] ${res.error}`], true);
+    logTerminal([...res.logs, ...String(res.error).split('\n').map((l, i) => (i === 0 ? `> [PYTHON ERROR] ${l}` : `  ${l}`))], true);
     return;
   }
 
@@ -2763,14 +2934,29 @@ function executePython() {
     const stars = getOpStars(id, appState.solved, appState.mastery);
     out.push(`> [VERIFIED] ${c.code} BREACHED via Python 3 (${res.ops} ops, ${res.lines} lines) · MASTERY: ${renderStarsText(stars)}`);
   } else {
-    audio.playSpark(2);
+    audio.playSpark(3);
     out.push(`> Script finished (${res.ops} ops). Submitted: ${submittedValue === null ? 'none' : submittedValue} — vault still sealed.`);
   }
   logTerminal(out, true);
   renderAll();
+  };
+
+  if (appState.pyEngine === 'cpython') {
+    $('btnRunPy').disabled = true;
+    if (!isFullPythonLoaded()) logTerminal(['> Loading full CPython (Pyodide) — first time only…'], true);
+    runFullPython(code, env, { onStatus: msg => logTerminal(`> ${msg}`) })
+      .then(finish)
+      .catch(err => finish({ ok: false, logs: [], ops: 0, lines: 0, error: String(err?.message || err) }))
+      .finally(() => { $('btnRunPy').disabled = false; });
+  } else {
+    finish(runPythonExploit(code, env));
+  }
 }
 
 function switchContract(id) {
+  music.setContext(musicContextFor(id));
+  Object.keys(failCounts).forEach(k => { if (k !== id) delete failCounts[k]; });
+  document.getElementById('coachToast')?.classList.add('hidden');
   appState.contractId = id;
   appState.hintLevel = 0;
   $('breachToast').classList.add('hidden');
@@ -2807,6 +2993,7 @@ $('btnNextOp').addEventListener('click', () => {
   switchContract(CONTRACT_ORDER[next]);
 });
 $('btnDaily').addEventListener('click', () => switchContract('daily'));
+$('btnDuel')?.addEventListener('click', () => duelModal.open());
 
 $('btnFieldNotes').addEventListener('click', () => { appState.paperMode = 'field'; audio.playClick(480, 0.06); renderPaper(); });
 $('btnRigour').addEventListener('click', () => { appState.paperMode = 'rigour'; audio.playClick(620, 0.06); renderPaper(); });
@@ -2826,12 +3013,31 @@ $('btnCodex').addEventListener('click', () => {
 });
 function openAcademy() {
   const prog = loadCheckProgress();
-  const next = ACADEMY_ORDER.find(pid => !isPrimerComplete(pid, prog)) || 'beyond';
+  const g = getGuidedNext();
+  const next = g.type === 'primer' ? g.id : (ACADEMY_ORDER.find(pid => !isPrimerComplete(pid, prog)) || 'beyond');
   codex.open(next, 'intuition', appState.solved);
 }
 $('btnAcademy').addEventListener('click', openAcademy);
 $('btnGuideAcademy')?.addEventListener('click', openAcademy);
+appState.pyEngine = (() => { try { return localStorage.getItem('nullspace_pyengine') || 'fast'; } catch { return 'fast'; } })();
+function renderPyEngine() {
+  const b = $('btnPyEngine');
+  if (!b) return;
+  b.textContent = appState.pyEngine === 'cpython' ? 'ENGINE: CPYTHON' : 'ENGINE: FAST';
+  b.classList.toggle('active', appState.pyEngine === 'cpython');
+}
+$('btnPyEngine')?.addEventListener('click', () => {
+  appState.pyEngine = appState.pyEngine === 'cpython' ? 'fast' : 'cpython';
+  try { localStorage.setItem('nullspace_pyengine', appState.pyEngine); } catch {}
+  renderPyEngine();
+  audio.playClick(appState.pyEngine === 'cpython' ? 760 : 480, 0.08);
+  logTerminal(appState.pyEngine === 'cpython'
+    ? ['> ENGINE: full CPython 3.13 (Pyodide). Arbitrary-size integers, the full standard library. ~10 MB download on first run, cached afterwards.']
+    : ['> ENGINE: FAST in-browser Python subset (instant, works offline; integers exact up to 2^53).']);
+});
+renderPyEngine();
 $('btnRevealHint').addEventListener('click', () => {
+  if (appState.hintLevel < 3 && getContract(appState.contractId)?.isDuel) duelHintsUsed++;
   appState.hintLevel = Math.min(3, appState.hintLevel + 1);
   audio.playClick(500 + appState.hintLevel * 70, 0.08);
   renderHints(getContract(appState.contractId));
@@ -2849,7 +3055,8 @@ $('btnToastClose').addEventListener('click', () => $('breachToast').classList.ad
 $('btnToastNext').addEventListener('click', () => {
   $('breachToast').classList.add('hidden');
   const tgt = $('btnToastNext').dataset.nextTarget;
-  if (tgt && tgt !== 'ops' && CONTRACTS[tgt]) switchContract(tgt);
+  if (tgt && tgt.startsWith('primer:')) codex.open(tgt.slice(7), 'intuition', appState.solved);
+  else if (tgt && tgt !== 'ops' && CONTRACTS[tgt]) switchContract(tgt);
   else opsModal.open(appState, DAILY_CONTRACT);
 });
 $('btnDismissGuide').addEventListener('click', () => {
@@ -2876,12 +3083,19 @@ wireMixSlider('mixArp', 'mixArpV', 'arp');
 wireMixSlider('mixRain', 'mixRainV', 'rain');
 wireMixSlider('mixSfx', 'mixSfxV', 'sfx');
 $('btnMixReset').addEventListener('click', () => {
-  const def = { mixDrone: 65, mixArp: 70, mixRain: 45, mixSfx: 85 };
+  const def = { mixScore: 60, mixDrone: 65, mixArp: 70, mixRain: 45, mixSfx: 85 };
+  music.setVolume(0.6);
   Object.entries(def).forEach(([id, v]) => { $(id).value = v; $(id + 'V').textContent = `${v}%`; });
   audio.setMix({ drone: 0.65, arp: 0.7, rain: 0.45, sfx: 0.85 });
 });
+$('mixScore').addEventListener('input', e => {
+  const v = Number(e.target.value);
+  $('mixScoreV').textContent = `${v}%`;
+  music.setVolume(v / 100);
+});
 $('btnSynth').addEventListener('click', () => {
   const on = audio.toggle();
+  music.setEnabled(on);
   $('synthLabel').textContent = on ? 'SYNTH ON' : 'SYNTH';
   $('synthDot').classList.toggle('live', on);
 });
@@ -2918,7 +3132,11 @@ window.addEventListener('keydown', e => {
 window.addEventListener('resize', () => { syncLayoutModes(); scene3d.resize(); });
 
 const initialForge = decodeForgePayload(window.location.hash);
-if (initialForge) {
+const initialDuel = decodeDuel(window.location.hash);
+if (initialDuel) {
+  switchContract('xor');
+  duelModal.openWithDuel(initialDuel);
+} else if (initialForge) {
   FORGED_CONTRACT = buildForgedContract(initialForge);
   appState.pythonBuffers.forged = FORGED_CONTRACT.starterPython;
   switchContract('forged');

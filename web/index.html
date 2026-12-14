@@ -13,6 +13,7 @@
   <title>NULLSPACE // Cyberpunk Real-Math Cryptanalysis Deck</title>
   <meta name="theme-color" content="#05080f" />
   <link rel="stylesheet" href="./css/nullspace.css" />
+  <link rel="stylesheet" href="./css/duel.css" />
   <script type="importmap">
     {
       "imports": {
@@ -54,6 +55,7 @@
           <button id="btnNextOp" class="step-arrow" title="Next Operation">▸</button>
         </div>
         <button id="btnDaily" class="contract-pill daily-pill" title="Today's seeded Speck32/64 bounty">⚡ DAILY</button>
+        <button id="btnDuel" class="contract-pill daily-pill duel-pill" title="Race a friend on the same seeded cipher">⚔ DUEL</button>
       </nav>
 
       <!-- Right Controls -->
@@ -77,9 +79,10 @@
     <!-- 4-BUS AUDIO MIXER POPOVER -->
     <div id="mixPopover" class="mix-popover hidden">
       <div class="mix-head">
-        <span>4-BUS AUDIO MIXER</span>
+        <span>AUDIO MIXER</span>
         <button id="btnMixReset" class="btn-ghost-sm">RESET</button>
       </div>
+      <label class="mix-row" title="Streamed adaptive score (academy / hunt / deep-lattice themes)"><span>SCORE</span><input type="range" id="mixScore" min="0" max="100" value="60"/><b id="mixScoreV">60%</b></label>
       <label class="mix-row"><span>DRONE</span><input type="range" id="mixDrone" min="0" max="100" value="65"/><b id="mixDroneV">65%</b></label>
       <label class="mix-row"><span>ARP</span><input type="range" id="mixArp" min="0" max="100" value="70"/><b id="mixArpV">70%</b></label>
       <label class="mix-row"><span>RAIN</span><input type="range" id="mixRain" min="0" max="100" value="45"/><b id="mixRainV">45%</b></label>
@@ -200,6 +203,7 @@
             <div class="py-actions">
               <button id="btnChallengePy" class="btn-ghost-sm" title="Reset to blank # TODO challenge scaffold">TODO</button>
               <button id="btnResetPy" class="btn-amber-sm" title="Reveal worked reference solution to study">SOLUTION</button>
+              <button id="btnPyEngine" class="btn-ghost-sm" title="FAST: instant in-browser Python subset. CPYTHON: full Python 3.13 via Pyodide (loads ~10 MB once) with big integers and the standard library.">ENGINE: FAST</button>
               <button id="btnRunPy" class="btn-primary-sm">▶ RUN</button>
             </div>
           </div>

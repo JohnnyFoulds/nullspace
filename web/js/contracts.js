@@ -70,7 +70,7 @@ const C8_KOUT = 0x05;
 const C8_SAMPLES = generateLinearSamples(C8_KIN, C8_KOUT, 128, 1993);
 
 // OP-09: CHES Correlation Power Analysis (64-key Hamming weight side-channel)
-const C9_CPA = generateCPATraces(0x2b, 48, 2004);
+const C9_CPA = generateCPATraces(0x2b, 256, 2004, 5); // realistic low-SNR bench: needs ~48+ traces before the true key leads
 
 // OP-10: Lagrange-Gauss / LLL Lattice Basis Reduction (Fibonacci sheared basis)
 const C10_B1 = [89, 55];
@@ -388,7 +388,7 @@ oracle.submit(best_k1)
         <li><strong>Random Decoy:</strong> Every bit lands near <code>50%</code> — a flat, dim cyan equator.</li>
         <li><strong>Real 4-Round Speck:</strong> Bits <code>1 (99%)</code> and <code>15 (96%)</code> blaze bright amber at the North Pole while bits <code>0 (2%)</code> and <code>8 (4%)</code> collapse to the South Pole!</li>
       </ul>
-      <p class="highlight"><strong><button class="codex-link" data-codex="bayes">Bayes Score (LLR)</button>:</strong> Positive log-likelihood ratio (<code>LLR &gt; 0</code>) means REAL cipher; negative (<code>LLR &lt; 0</code>) means DECOY noise.</p>
+      <p class="highlight"><strong><button class="codex-link" data-codex="bayes">Bayes Score (LLR)</button>:</strong> Each observation adds evidence in bits: a 1 on bit 1 is worth <code>log₂(0.99/0.5) ≈ +1</code> bit for REAL, a 1 on bit 0 is worth <code>log₂(0.02/0.5) ≈ −4.6</code> bits (strongly DECOY). Add it all up: positive total (<code>LLR &gt; 0</code>) = REAL, negative = DECOY. The dock shows you the raw counts; the totals are revealed once you have classified all six channels yourself.</p>
     `,
     paperRigour: `
       <h3>Theorem 12.4 — Neyman–Pearson Log-Likelihood Distinguisher</h3>
@@ -396,7 +396,7 @@ oracle.submit(best_k1)
       <div class="eq-box">LLR = ∑ᵢ ∑_b log₂( Pr(bit_b | real) / 0.5 )</div>
       <p>Summing per-bit log-ratios treats the 16 bits as independent given the hypothesis—the <em>naive-Bayes</em> approximation of the true joint likelihood. By the Neyman–Pearson lemma, comparing the (exact) LLR to a threshold <code>τ</code> is the most powerful test for whatever false-positive rate <code>τ</code> is tuned to; the choice <code>τ = 0</code> used here is the equal-prior maximum-a-posteriori (MAP) rule—the foundation of Paper 1's Bayes-optimal bounds.</p>
     `,
-    marginNote: '"Click each channel CH-01..CH-06 and watch the 3D sphere polarize! Real 4-round Speck warps the sphere into blazing gold poles; decoys stay dead flat at the equator." — V.',
+    marginNote: '"Click each channel and watch the 16 satellites: a real 4-round Speck channel pushes several bits far from the equator (always-1 or always-0 bits); a decoy keeps them all near the middle. Compare the counts with both columns before you tag." — V.',
     starterPython: `# Real Python 3 — 4-Round Speck32/64 Bayes LLR Distinguisher (Paper 1!)
 # Available: oracle.channel_count, oracle.get_channel_pairs(ch_id),
 #            peel_half_transparent(ax, ay, bx, by), bit_probs (16 floats),
@@ -552,16 +552,16 @@ oracle.submit(best_a, best_b, key_parity)
     broker: 'ACADEMIC CORPUS // CHES CPA',
     rewardModule: 'PEARSON SONAR PROBE',
     sourceTag: 'PILLAR IV · CORRELATION POWER ANALYSIS',
-    briefing: 'Even a mathematically unbreakable cipher leaks through real physics! A chip draws slightly more current when the values it handles carry more 1-bits (Hamming weight) or flip more bits (Hamming distance). Correlate 48 intercepted smartcard power traces to extract the 6-bit hardware key (0..63)!',
-    intelDrop: 'SMARTCARD KEY 0x2B EXTRACTED (r = +0.989): Mathematics alone cannot protect leaky silicon. Next: the Citadel signing HSM—where a single voltage glitch is all it takes.',
+    briefing: 'Even a mathematically unbreakable cipher leaks through real physics! A chip draws slightly more current when the values it handles carry more 1-bits (Hamming weight) or flip more bits (Hamming distance). The bench is noisy, just like a real lab: capture as many smartcard power traces as you need (up to 256), correlate them against all 64 key guesses, and decide when the leader is real and not a lucky ghost.',
+    intelDrop: 'SMARTCARD KEY 0x2B EXTRACTED (r ≈ +0.43 over 256 noisy traces — typical of real benches): Mathematics alone cannot protect leaky silicon. Next: the Citadel signing HSM—where a single voltage glitch is all it takes.',
     data: { sbox: CPA_SBOX, secretKey: C9_CPA.secretKey, plaintexts: C9_CPA.plaintexts, traces: C9_CPA.traces },
-    objective: 'Compute the Pearson correlation between predicted Hamming Weight HW(SBox(pt ^ k)) and 48 measured power traces to isolate the true hardware key.',
+    objective: 'Compute the Pearson correlation between predicted Hamming Weight HW(SBox(pt ^ k)) and the measured power traces; capture enough traces that the true key\'s lead is clearly bigger than the noise, then lock it.',
     paperTitle: 'PREPRINT 08-S // CORRELATION POWER ANALYSIS (CPA)',
     paperFieldNotes: `
       <h3>Listening to Electricity: When Physics Breaks Math</h3>
       <p>Inside a microchip, handling values with more <code>1</code>-bits draws slightly more electrical power—measured by <button class="codex-link" data-codex="cpa">Hamming Weight (HW)</button>, the count of <code>1</code>-bits in a value. (Real CMOS mostly leaks the number of bits that <em>switch</em>—the Hamming <em>distance</em> between old and new register values; when the old value is a fixed constant such as 0, that is just the Hamming weight, which is the model used here.)</p>
-      <p>For each candidate 6-bit key <code>k ∈ 0..63</code>, predict how many bits turn on inside <code>SBox(pt ^ k)</code> across 48 encryptions, and compare your prediction against the real oscilloscope trace using <strong>Pearson correlation (r)</strong>.</p>
-      <p class="highlight"><strong>The Sonar Lock:</strong> Wrong keys are not pure static—their S-box outputs share bits with the true one, so they throw <em>ghost peaks</em> (here up to <code>|r| ≈ 0.64</code> for <code>0x13</code>). The ONE true hardware key still towers above them on the <strong>3D Power-Trace Waterfall</strong> (<code>r = +0.989</code>)!</p>
+      <p>For each candidate 6-bit key <code>k ∈ 0..63</code>, predict how many bits turn on inside <code>SBox(pt ^ k)</code> across every captured encryption, and compare your prediction against the real oscilloscope trace using <strong>Pearson correlation (r)</strong>.</p>
+      <p class="highlight"><strong>The Sonar Lock:</strong> Wrong keys are not pure static—their S-box outputs share bits with the true one, so they throw <em>ghost peaks</em> With only 16–32 traces a ghost can lead by pure luck. The true key's correlation stays roughly constant (here ≈ 0.4) while the ghosts shrink toward the noise floor <code>≈ 1/√N</code> as you capture more traces — so keep capturing until the gap is several times the noise floor.</p>
     `,
     paperRigour: `
       <h3>Method (Brier–Clavier–Olivier 2004, CHES) — Pearson CPA</h3>
@@ -569,9 +569,9 @@ oracle.submit(best_a, best_b, key_parity)
       <div class="eq-box">r(k*) = Cov(h(k*), P) / (σ_h · σ_P) ∈ [−1, +1]</div>
       <p>The true subkey maximizes <code>|r(k*)|</code> independently per key chunk (here one 6-bit chunk; for AES, per byte), reducing a 128-bit hardware key recovery from <code>2¹²⁸</code> to <code>16 × 256</code> correlations. The number of traces needed grows roughly like <code>1/ρ²</code>, where <code>ρ</code> is the true key's correlation: halve the signal-to-noise and you need about 4× more traces.</p>
     `,
-    marginNote: '"Look at that 3D sonar spike jumping to r = +0.989 out of noisy voltage traces. This is how real CHES hardware researchers crack embedded enclaves in seconds." — V.',
+    marginNote: '"Real side-channel benches are noisy: true-key correlations of 0.1–0.5 are normal. The skill is knowing when your lead is signal and not luck — more traces shrink the ghosts by 1/√N." — V.',
     starterPython: `# Real Python 3 — Correlation Power Analysis (CHES Side-Channel!)
-# Available: plaintexts (48 ints), traces (48 power floats), sbox (64 ints),
+# Available: plaintexts (256 ints), traces (256 noisy power floats), sbox (64 ints),
 #            hamming_weight(n), pearson_corr(xs, ys), oracle.submit(k)
 
 best_k = 0

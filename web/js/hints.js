@@ -36,9 +36,9 @@ export const OP_HINTS = {
   ],
 
   bayes: [
-    `Click CH1…CH6 one at a time and read the <strong>BAYES LLR</strong> number in the strip. Real cipher traffic leaves a fingerprint (some bits are almost always 1 or 0); random noise doesn't. Which sign would a fingerprint give?`,
-    `LLR (${cx('bayes', 'log-likelihood ratio')}) totals, over all pairs and bits, how much more likely the data is under "real Speck" than under "${cx('probability', 'coin flips')}". Positive → REAL; negative → DECOY. Tag each channel with <strong>TAG REAL</strong> / <strong>TAG DECOY</strong> (it auto-advances), then <strong>VERIFY (6/6)</strong>.`,
-    `CH1 reads +128.0 → REAL. CH2 reads −295.1 → DECOY. Do the same for the rest: CH3 +220.7, CH4 −219.7, CH5 −239.2, CH6 +136.4. You should end with three REAL and three DECOY; then VERIFY.`
+    `Each channel is either real 4-round Speck or random noise. You can't see the answer directly — you see evidence. The table shows, for 4 telltale bits, how often each came out 1 in this channel's 24 pairs. Ask: does that look like the REAL column or the RANDOM column?`,
+    `Random bits are fair coins: about 12 out of 24. Real Speck makes bit 1 a 1 about 99% of the time (≈24/24) and bit 0 a 1 only 2% of the time (≈0/24). One near-perfect count could be luck; four at once is overwhelming ${cx('probability', 'evidence')}. Tag each channel, then press <strong>VERIFY</strong>.`,
+    `CH-01 shows 24, 23, 0, 3 against expected 24, 23, 0, 1 if real and 12, 12, 12, 12 if random. CH-02 shows 11, 12, 12, 12. CH-04 shows 16, 13, 14, 9 — a bit lumpy, but nowhere near 24 or 0. Three channels look like CH-01; tag those REAL and the rest DECOY.`
   ],
 
   walsh: [
@@ -54,9 +54,9 @@ export const OP_HINTS = {
   ],
 
   cpa: [
-    `A chip draws slightly more power when the value it handles has more 1-bits. For each of 64 key guesses, predict that power and see which guess matches the 48 measured traces. Press <strong>1. RUN PEARSON SONAR</strong> and read the terminal list.`,
-    `${cx('stats', 'Pearson r')} measures how well two lists rise and fall together: ±1 = perfect, 0 = unrelated. For each guess k the game predicts HW(SBox(plaintext ⊕ k)), where HW = number of 1-bits, and correlates it with the traces. The right key has |r| near 1. Type it as hex and press <strong>2. LOCK KEY</strong>.`,
-    `Top of the list: one key at r = 0.989, then 0x13 at −0.639, 0x0F at 0.619 and 0x05 at −0.497. Wrong keys stay at about 0.65 or below, so only the first is a real outlier. Enter that first key (it starts 0x2…) and lock it.`
+    `A chip draws slightly more power when the value it handles has more 1-bits. For each of 64 key guesses, predict that power and see which guess matches the measured traces. Start with the 16 traces you have, press <strong>1. RUN PEARSON SONAR</strong>, and ask: is the leader far ahead, or could it be luck?`,
+    `${cx('stats', 'Pearson r')} measures how well two lists rise and fall together (±1 perfect, 0 unrelated). With N traces, an unrelated guess still shows |r| around ${cx('hypothesis', '1/√N')} by chance (0.25 at 16 traces, 0.09 at 128). Trust a leader only when its gap over #2 is a few times that noise floor. Use <strong>+16 TRACES</strong> and re-scan.`,
+    `At 16 and 32 traces a ghost leads (0x11, then 0x1D). From about 48 traces the same key stays on top, and at 128 traces it sits near |r| ≈ 0.45 while the runner-up is ≈ 0.30 (noise floor 0.09). That stable leader starts with 0x2… — lock it.`
   ],
 
   lattice: [
@@ -132,15 +132,15 @@ export const OP_HINTS = {
   ],
 
   lwe: [
-    `Each sample says a₀·s₀ + a₁·s₁ + tiny error = b (${cx('modn', 'mod 97')}), where the error is −1, 0 or +1. If you knew the errors on 2 samples, you'd have 2 exact equations with 2 unknowns. Press <strong>1. INVERT 9 ERROR HYPOTHESES</strong>.`,
-    `Each button is one guess for the two errors, giving a candidate secret s. Test it on all 12 samples: residual = b − (a₀s₀ + a₁s₁) mod 97, written between −48 and 48. The true s leaves only −1, 0 or +1 everywhere; wrong guesses give big numbers. Click the button showing <strong>max|r|=1</strong>.`,
-    `First two samples: (17, 29 → 18) and (41, 13 → 76). Eight of the nine guesses give max|r| of 33 or more. Only e = (0, −1) gives s = (19, 43), with residuals 0, −1, 1, 0, 0, 1, 0, 1, 1, −1, 1, 1, all tiny. That's the button to click.`
+    `Each equation is "a₀·s₀ + a₁·s₁ ≈ b (mod 97)" with a hidden tiny error of −1, 0 or +1. If you knew the errors on the first two equations, you could solve for s exactly. You don't — so guess them with the e₀/e₁ toggles and test the guess on the other 10 equations.`,
+    `For each guess the dock solves the 2×2 system (${cx('matrices', 'matrix inverse mod 97')}) and shows the leftover error bᵢ − ⟨aᵢ, s⟩ on every other equation. A wrong s leaves big leftovers (like +31, −40). The right s leaves only −1, 0, +1 everywhere — that's the ${cx('lwe', 'LWE')} noise. There are only 9 guesses.`,
+    `det = 2 and det⁻¹ = 49 mod 97. Guess (e₀, e₁) = (0, 0) gives s = (82, 83) with leftovers up to 47 — wrong. Try e₀ = 0 and change only e₁; one choice makes every leftover cyan (|r| ≤ 1). Lock that s.`
   ],
 
   hnp: [
-    `Four signatures used nonces k that were all small (under 64). That's a hidden pattern: the right key d makes four numbers tiny at once. A ${cx('lattice', 'lattice')} can find that "short" combination. Press <strong>1. RUN 6×6 LLL REDUCTION</strong> and read the six rows.`,
-    `LLL reshapes the basis so short ${cx('vectors', 'vectors')} show up as rows. The secret vector was built to have exactly B = 64 in its last slot (v₅), the small nonces (minus 32) in front, and d hidden in v₄ as d·64 ÷ 10007. So look for the row showing <strong>|v₅|=64</strong> and click it.`,
-    `After LLL: Row 0 shows |v₅|=0, Row 1 shows |v₅|=64 with v₄ ≈ −24.75, and Rows 2–5 show 320, 256, 320, 320. Row 1 starts (−13, 11, −21, 20); add 32 → nonces 19, 43, 11, 52, all under 64 ✓. Then v₄ × 10007 ÷ 64 ≈ −3870, and adding 10007 gives d. Click Row 1.`
+    `Four ECDSA signatures used nonces smaller than 64 instead of random 13-bit numbers. Each gives an equation kᵢ ≡ uᵢ + tᵢ·d (mod n) where kᵢ is small. Press <strong>1. RUN 6×6 LLL REDUCTION</strong>: the ${cx('lattice', 'lattice')} built from these equations hides d inside one unusually short row.`,
+    `In the reduced table, look for the row whose last entry v₅ is ±64 (= B). Its first four entries are the centred nonces kᵢ − 32 (all small), and v₄ = d·B/n. So d = v₄ · n / B, flip the sign if v₅ is −64, round to a whole number, and take it mod n = 10007. Check: every nonce must come out below 64.`,
+    `Row 1 ends in +64 and has v₄ = −24.7507. Then −24.7507 × 10007 / 64 ≈ −3870. Add 10007 to bring it into 0…10006, enter that d and verify. (Row 0 is a trap: v₅ = 0.)`
   ],
 
   ecc: [

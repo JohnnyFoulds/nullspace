@@ -4,7 +4,7 @@ Goal: someone who has forgotten high-school maths can walk in, and with effort a
 
 ## How a beginner moves through the game
 
-1. **ACADEMY** (violet button, top bar) opens the next primer you haven't finished. Each of the 20 primers has:
+1. **ACADEMY** (violet button, top bar) opens the next primer you haven't finished. Each of the 24 primers has:
    - an **INTUITION** view that starts from something you already know (place value, clocks, coin flips, arrows) with worked numbers,
    - a **RIGOUR** view with the precise definitions and theorems,
    - a live **playground**,
@@ -29,23 +29,27 @@ Goal: someone who has forgotten high-school maths can walk in, and with effort a
 | 08 | Modular Inverses | OP-17, OP-23 |
 | 09 | Powers on a Clock & One-Way Functions | OP-11, OP-19 |
 | 10 | Chinese Remainder Theorem | OP-12, OP-19, OP-20, OP-24 |
-| 11 | Squares, Square Roots & Cube Roots | OP-16, OP-20 |
-| 12 | Probability, Evidence & Logarithms | OP-05, OP-06, OP-08, OP-13 |
-| 13 | Watching Differences | OP-03, OP-05, OP-06, OP-25 |
-| 14 | Averages, Noise & Correlation | OP-08, OP-09, OP-21 |
-| 15 | Vectors, Dot Products & Matrices | OP-10, OP-22, OP-23 |
-| 16 | Public-Key Crypto: RSA & Diffie–Hellman | OP-12, OP-16, OP-20 |
-| 17 | Elliptic Curves: Adding Points | OP-17, OP-24 |
-| 18 | How ECDSA Signatures Work | OP-17, OP-23 |
-| 19 | Hashes, MACs & Padding | OP-15, OP-21 |
+| 11 | Groups & Subgroups: The Shape of Clock Arithmetic (closure, order, Lagrange, why Pohlig–Hellman needs smooth p−1) | OP-11, OP-19, OP-24 |
+| 12 | Squares, Square Roots & Cube Roots | OP-16, OP-20 |
+| 13 | Probability, Evidence & Logarithms | OP-05, OP-06, OP-08, OP-13 |
+| 14 | Watching Differences | OP-03, OP-05, OP-06, OP-25 |
+| 15 | Averages, Noise & Correlation | OP-08, OP-09, OP-21 |
+| 16 | Is It Signal or Luck? Standard Deviation & Hypothesis Tests (z-scores, sample size, multiple comparisons) | OP-05, OP-06, OP-08, OP-13 |
+| 17 | The Walsh–Hadamard Transform from Scratch (±1 patterns, butterflies, N log N) | OP-07, OP-08, OP-26 |
+| 18 | Vectors, Dot Products & Matrices | OP-10, OP-22, OP-23 |
+| 19 | 2×2 Matrices mod q & Solving Equations (determinant, inverse, elimination, noise → LWE) | OP-10, OP-22, OP-23 |
+| 20 | Public-Key Crypto: RSA & Diffie–Hellman | OP-12, OP-16, OP-20 |
+| 21 | Elliptic Curves: Adding Points | OP-17, OP-24 |
+| 22 | How ECDSA Signatures Work | OP-17, OP-23 |
+| 23 | Hashes, MACs & Padding | OP-15, OP-21 |
 
 The campaign concepts (28 Codex articles) and 26 operations then follow the order in `CONTRACT_ORDER` (see `TAXONOMY.md`).
 
 ## Verification
 
-`make test` recomputes every self-check answer independently, re-checks every worked example quoted in the primers (RSA 55/3/27, DH 23/5, the curve y² = x³ + 2x + 2 mod 17, the ECDSA mod-19 nonce-reuse algebra, …), runs every Python primer preset, checks 25 Python-fidelity cases, and fails on any dead Codex link, missing prerequisite or missing hint rung.
+`make test` recomputes every self-check answer independently, re-checks every worked example quoted in the primers (RSA 55/3/27, DH 23/5, the curve y² = x³ + 2x + 2 mod 17, the ECDSA mod-19 nonce-reuse algebra, the mod-7 Pohlig–Hellman toy, the 2×2 inverse mod 97 with and without noise, the [5, 3, 2, 4] butterfly, the z-score and false-alarm numbers, …), runs every Python primer preset, checks 25 Python-fidelity cases, and fails on any dead Codex link, missing prerequisite or missing hint rung.
 
 ## Known limits / next steps
 
 - The in-browser Python runner uses JavaScript numbers: integers above 2⁵³ are not exact. Real-size RSA/ECC needs CPython or SageMath (the Beyond article says so); a lazy-loaded full Python runtime is on the backlog.
-- Candidate primers still missing: groups & subgroups (formal), 2×2 matrices mod q / Gaussian elimination (deeper LWE), the Walsh–Hadamard transform from scratch, standard deviation and hypothesis testing.
+- Groups & subgroups, 2×2 matrices mod q, the Walsh–Hadamard transform and hypothesis testing now have primers (11, 16, 17, 19). Candidates still missing: polynomial rings (for ML-KEM), finite fields GF(2ⁿ) (for AES).

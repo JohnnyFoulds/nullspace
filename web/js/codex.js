@@ -641,6 +641,7 @@ export class CodexController {
     if (solvedMap) this.solvedMap = solvedMap;
     this.viewMode = 'article';
     this.overlay.classList.remove('hidden');
+    this.onOpen?.();
     this.audio?.playClick(560, 0.09);
     this.render();
   }
@@ -804,6 +805,11 @@ export class CodexController {
       const solved = art.checks.filter((_, i) => progress[`${art.id}:${i}`]).length;
       const score = this.overlay.querySelector('#acCheckScore');
       if (score) score.textContent = solved === art.checks.length ? `ALL ${solved} CORRECT ✓ CONCEPT MASTERED` : `${solved}/${art.checks.length} CORRECT`;
+      const allDone = solved === art.checks.length;
+      const g = allDone && this.getGuidedNext ? this.getGuidedNext() : null;
+      const continueHtml = g && g.id !== art.id
+        ? `<div class="ac-continue"><span>NEXT ON YOUR PATH: <strong>${g.label}</strong></span><button class="btn-primary-sm" id="acContinue">CONTINUE ▸</button></div>`
+        : '';
       mount.innerHTML = art.checks.map((c, i) => {
         const ok = progress[`${art.id}:${i}`];
         return `
@@ -816,7 +822,8 @@ export class CodexController {
             <div class="ac-explain ${ok ? '' : 'hidden'}" data-exp="${i}">${c.explain}</div>
             <div class="ac-fb" data-fb="${i}"></div>
           </div>`;
-      }).join('');
+      }).join('') + continueHtml;
+      mount.querySelector('#acContinue')?.addEventListener('click', () => this.onContinue?.());
       mount.querySelectorAll('[data-chk]').forEach(btn => {
         const i = Number(btn.dataset.chk);
         const input = mount.querySelector(`[data-ans="${i}"]`);
@@ -1362,6 +1369,7 @@ export class CodexController {
       modn: [150, 30], primes: [150, 75], gcd: [150, 120], modinv: [150, 165], modpow: [150, 210],
       crt: [150, 255], roots: [150, 300], pubkey: [150, 345], curves: [150, 390], signatures: [150, 432],
       hashes: [246, 432],
+      groups: [246, 82], walshprimer: [246, 30], hypothesis: [246, 130], matrices: [246, 302],
       beyond: [970, 220],
       bits: [274, 205],
       xor: [352, 118],
@@ -1424,7 +1432,8 @@ export class CodexController {
       whatis: 'Start Here', numbers: 'Bin & Hex', ascii: 'ASCII', python: 'Python', complexity: 'Brute Force',
       probability: 'Probability', differences: 'Differences', stats: 'Correlation', vectors: 'Vectors', modn: 'mod n', primes: 'Primes',
       gcd: 'GCD', modinv: 'Inverses', modpow: 'Powers mod p', crt: 'CRT', roots: 'Roots', pubkey: 'RSA & DH',
-      curves: 'Curves', signatures: 'Signatures', hashes: 'Hash & MAC', beyond: 'Real Research'
+      curves: 'Curves', signatures: 'Signatures', hashes: 'Hash & MAC', beyond: 'Real Research',
+      groups: 'Groups', walshprimer: 'Walsh 101', hypothesis: 'z-Scores', matrices: 'Matrices'
     };
     const edges = [
       ['bits', 'xor'], ['bits', 'mod'], ['xor', 'stream'], ['xor', 'modes'], ['xor', 'rotate'],
@@ -1447,6 +1456,10 @@ export class CodexController {
       ['pubkey', 'rsa'], ['pubkey', 'hastad'], ['modinv', 'curves'], ['curves', 'signatures'], ['curves', 'ecc'],
       ['modinv', 'signatures'], ['signatures', 'ecdsa'], ['signatures', 'hnp'],
       ['hashes', 'modes'], ['hashes', 'timing'], ['signatures', 'hashes'],
+      ['modpow', 'groups'], ['crt', 'groups'], ['groups', 'pohlig'], ['groups', 'ecc'],
+      ['vectors', 'matrices'], ['modinv', 'matrices'], ['matrices', 'lwe'], ['matrices', 'lattice'],
+      ['xor', 'walshprimer'], ['walshprimer', 'walsh'], ['walshprimer', 'linear'],
+      ['stats', 'hypothesis'], ['hypothesis', 'audit'], ['hypothesis', 'bayes'],
       ['multiround', 'beyond'], ['lean', 'beyond'], ['hnp', 'beyond'], ['lwe', 'beyond']
     ];
 

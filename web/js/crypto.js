@@ -428,15 +428,23 @@ export function hammingWeight(n) {
  *   power[i] = 2.4 * HW(CPA_SBOX[pt[i] ^ secretKey]) + baseline + Gaussian-like noise.
  * Returns { secretKey, plaintexts, traces, sampleWaveforms }.
  */
-export function generateCPATraces(secretKey = 0x2b, traceCount = 48, seed = 2004) {
+export function generateCPATraces(secretKey = 0x2b, traceCount = 48, seed = 2004, noiseAmp = null) {
   const rng = mulberry32(seed);
   const plaintexts = [];
   const traces = [];
   for (let i = 0; i < traceCount; i++) {
     const pt = rng() & 0x3f;
     const hw = hammingWeight(CPA_SBOX[pt ^ (secretKey & 0x3f)]);
-    // Sum of 4 uniforms -> clean bell-shaped realistic electronic noise
-    const noise = (((rng() & 0xff) + (rng() & 0xff) + (rng() & 0xff) + (rng() & 0xff)) / 510 - 1) * 1.45;
+    let noise;
+    if (noiseAmp !== null) {
+      // Realistic low-SNR bench: approx. Gaussian noise (sum of 6 uniforms, unit variance) scaled by noiseAmp
+      let g = 0;
+      for (let j = 0; j < 6; j++) g += rng() / 4294967296;
+      noise = (g - 3) * Math.SQRT2 * noiseAmp;
+    } else {
+      // Sum of 4 uniforms -> clean bell-shaped electronic noise (legacy high-SNR bench)
+      noise = (((rng() & 0xff) + (rng() & 0xff) + (rng() & 0xff) + (rng() & 0xff)) / 510 - 1) * 1.45;
+    }
     const power = Number((12.0 + hw * 2.4 + noise).toFixed(3));
     plaintexts.push(pt);
     traces.push(power);

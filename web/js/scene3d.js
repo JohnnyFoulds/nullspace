@@ -1829,8 +1829,10 @@ export class VaultScene3D {
 
   updateBayesVisuals(activeChIdx, bitMeans, llr, userTags, breached) {
     this.breached = breached;
-    const isSignal = llr > 0;
-    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : isSignal ? COL_AMBER : COL_CYAN);
+    // llr === null => verdict hidden until the player has classified every channel themselves
+    const hidden = llr === null || llr === undefined;
+    const isSignal = !hidden && llr > 0;
+    this.coreGlow.material.color.setHex(breached ? COL_EMERALD : hidden ? COL_CYAN : isSignal ? COL_AMBER : COL_CYAN);
 
     this.bayesSatellites.forEach((sat, b) => {
       const m = bitMeans[b] ?? 0.5;
@@ -1855,13 +1857,17 @@ export class VaultScene3D {
       node.scale.setScalar(active ? 1.28 : 0.92);
     });
 
-    const sign = llr >= 0 ? '+' : '';
-    const verdict = isSignal ? 'SIGNAL POLARIZED' : 'FLAT NOISE';
-    updateHologramPlaque(
-      this.bayesPlaque,
-      `CH-0${activeChIdx + 1} · LLR ${sign}${llr.toFixed(0)}b · ${verdict}`,
-      breached ? '#10B981' : isSignal ? '#FFB020' : '#00F0FF'
-    );
+    if (hidden) {
+      updateHologramPlaque(this.bayesPlaque, `CH-0${activeChIdx + 1} · 16 BIT FREQUENCIES · YOUR CALL`, '#00F0FF');
+    } else {
+      const sign = llr >= 0 ? '+' : '';
+      const verdict = isSignal ? 'SIGNAL POLARIZED' : 'FLAT NOISE';
+      updateHologramPlaque(
+        this.bayesPlaque,
+        `CH-0${activeChIdx + 1} · LLR ${sign}${llr.toFixed(0)}b · ${verdict}`,
+        breached ? '#10B981' : isSignal ? '#FFB020' : '#00F0FF'
+      );
+    }
   }
 
   updateWalshVisuals(stage, values, peakKey, breached) {

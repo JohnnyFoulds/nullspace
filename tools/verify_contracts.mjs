@@ -424,6 +424,12 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
   const isqrt = n => Math.floor(Math.sqrt(n));
   const py = src => runPythonExploit(src, {}).logs.join('');
   const smallestFactor = n => { for (let d = 2; d * d <= n; d++) if (n % d === 0) return d; return n; };
+  const ord = (gg, p) => { let v = gg % p, k = 1; while (v !== 1) { v = (v * gg) % p; k++; } return k; };
+  const primeFactors = n => { const f = []; for (let d = 2; d <= n; d++) while (n % d === 0) { f.push(d); n /= d; } return f; };
+  const matVec = (A, s, q) => [((A[0] * s[0] + A[1] * s[1]) % q + q) % q, ((A[2] * s[0] + A[3] * s[1]) % q + q) % q];
+  const popc = x => x.toString(2).split('').filter(c => c === '1').length;
+  const walshDirect = f => f.map((_, a) => f.reduce((acc, v, x) => acc + v * (popc(a & x) % 2 ? -1 : 1), 0));
+  const tailInt = z => { let s = 0; const n = 20000, h = (12 - z) / n; for (let i = 0; i <= n; i++) { const x = z + i * h; s += (i === 0 || i === n ? 1 : i % 2 ? 4 : 2) * Math.exp(-x * x / 2); } return s * h / 3 / Math.sqrt(2 * Math.PI); };
   const expected = {
     'numbers:0': 0b1101, 'numbers:1': 0x1f, 'numbers:2': 2 ** 8,
     'ascii:0': 'C'.charCodeAt(0), 'ascii:1': 'N'.charCodeAt(0),
@@ -443,6 +449,14 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
     'pubkey:0': modPow(2, 3, 55), 'pubkey:1': modPow(5, 2, 23),
     'hashes:0': 16 - 13, 'hashes:1': 'no', 'hashes:2': [...'A7F0'].findIndex((c, i) => c !== 'A7F3'[i]),
     'curves:0': (125 + 10 + 2) % 17, 'signatures:0': mi(10, 19),
+    // groups: element orders by brute force; Lagrange via divisibility; largest prime factor of 30
+    'groups:0': ord(3, 11), 'groups:1': [4, 5, 6].filter(d => 12 % d !== 0)[0], 'groups:2': Math.max(...primeFactors(30)),
+    // matrices: determinant, matrix-vector product, singularity mod 97
+    'matrices:0': 3 * 7 - 5 * 2, 'matrices:1': matVec([1, 2, 3, 4], [5, 6], 1e9)[0], 'matrices:2': ((2 * 2 - 4 * 1) % 97) !== 0 ? 'yes' : 'no',
+    // walshprimer: direct (non-butterfly) transform, stage count, cost ratio
+    'walshprimer:0': walshDirect([3, 1, 0, 2])[3], 'walshprimer:1': Math.log2(8), 'walshprimer:2': (256 * 256) / (256 * Math.log2(256)),
+    // hypothesis: binomial sd, z-score, expected false positives
+    'hypothesis:0': Math.sqrt(400 * 0.5 * 0.5), 'hypothesis:1': (230 - 400 * 0.5) / Math.sqrt(400 * 0.25), 'hypothesis:2': 1000 / 100,
     // definitional (vocabulary) answers
     'whatis:0': 'known-plaintext', 'whatis:1': 'key', 'curves:1': 'b', 'signatures:1': 'd'
   };
@@ -467,6 +481,37 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
     assert.deepEqual([ki, s1, s2], [2, 2, 10]);
     const kr = (((4 - 8) % n + n) % n * mi(((s1 - s2) % n + n) % n, n)) % n; assert.equal(kr, 10);
     assert.equal(((((s1 * kr - 4) % n) + n) % n * mi(r, n)) % n, 7); }
+  // groups primer: orders mod 7, subgroup {1,2,4}, Pohlig–Hellman toy (3^x ≡ 6 mod 7 → x = 3)
+  assert.deepEqual([ord(2, 7), ord(3, 7), ord(6, 7)], [3, 6, 2]); assert.equal((3 * 5) % 7, 1);
+  assert.deepEqual([1, 2, 3].map(k => modPow(2, k, 7)).sort(), [1, 2, 4]);
+  for (let p = 3; p <= 61; p++) if (smallestFactor(p) === p) for (let gg = 2; gg < p; gg++) assert.equal((p - 1) % ord(gg, p), 0, `Lagrange fails for ${gg} mod ${p}?`);
+  { const h = modPow(3, 3, 7); assert.equal(h, 6);
+    assert.equal(modPow(h, 3, 7), 6); assert.equal(modPow(3, 3, 7), 6); // h^(6/2) = (3^3)^(x mod 2) → x mod 2 = 1
+    assert.equal(modPow(h, 2, 7), 1); // h^(6/3) = 1 → x mod 3 = 0
+    assert.equal(crt([1, 0], [2, 3]), 3); }
+  // matrices primer: A=[[2,1],[1,3]], s=(1,2), q=97
+  { const q = 97, A = [2, 1, 1, 3]; assert.deepEqual(matVec(A, [1, 2], q), [4, 7]);
+    assert.equal(A[0] * A[3] - A[1] * A[2], 5); assert.equal(mi(5, q), 39); assert.equal((10 * 39) % q, 2);
+    const di = mi(5, q), inv = [A[3], -A[1], -A[2], A[0]].map(x => ((x * di) % q + q) % q);
+    assert.deepEqual(inv, [20, 58, 58, 78]);
+    assert.deepEqual(matVec(A, [inv[0], inv[2]], q), [1, 0]); assert.deepEqual(matVec(A, [inv[1], inv[3]], q), [0, 1]);
+    assert.deepEqual([20 * 4 + 58 * 7, 58 * 4 + 78 * 7], [486, 778]); assert.deepEqual(matVec(inv, [4, 7], q), [1, 2]);
+    assert.deepEqual(matVec(inv, [5, 7], q), [21, 60]); assert.deepEqual(matVec(inv, [1, 0], q), [20, 58]); }
+  // walshprimer: [5,3,2,4] → stage 1 [8,2,6,−2] → [14,0,2,4]; applying twice multiplies by N; 3-bit mask 111 pattern
+  assert.deepEqual(walshDirect([5, 3, 2, 4]), [14, 0, 2, 4]); assert.deepEqual([5 + 3, 5 - 3, 2 + 4, 2 - 4], [8, 2, 6, -2]);
+  assert.deepEqual(walshDirect([14, 0, 2, 4]), [20, 12, 8, 16]);
+  assert.equal([0, 1, 2, 3, 4, 5, 6, 7].map(x => (popc(7 & x) % 2 ? '−' : '+')).join(' '), '+ − − + − + + −');
+  assert.equal(2 ** 16 * 16, 1048576); assert.ok(Math.abs((2 ** 16) ** 2 / 1e9 - 4.3) < 0.05);
+  { const { normalTail } = await import('../web/js/academy.js');
+    // hypothesis primer: sd of 2,4,4,4,5,5,7,9 is 2; 100 fair flips σ = 5, 60 heads → z = 2; tail probabilities & impostor counts
+    const d8 = [2, 4, 4, 4, 5, 5, 7, 9], mu8 = d8.reduce((a, b) => a + b) / 8;
+    assert.equal(mu8, 5); assert.equal(Math.sqrt(d8.reduce((acc, x) => acc + (x - mu8) ** 2, 0) / 8), 2);
+    assert.equal(Math.sqrt(100 * 0.25), 5); assert.equal((60 - 50) / 5, 2);
+    assert.equal(Math.round(tailInt(2) * 1000) / 10, 2.3); assert.equal(Math.round(tailInt(3) * 10000) / 100, 0.13);
+    assert.equal(Math.round(256 * tailInt(2)), 6); assert.equal(Math.round(256 * tailInt(3) * 100) / 100, 0.35);
+    assert.equal(Math.round(65536 * tailInt(3)), 88); assert.ok(65536 * tailInt(4.5) < 1);
+    assert.equal((2 * 8) ** 2, 256); assert.equal((3 * 8) ** 2, 576); // N = (z/(2ε))² with ε = 1/16
+    for (const z of [-1, 0, 1, 2, 3, 4.5]) assert.ok(Math.abs(normalTail(z) - (z >= 0 ? tailInt(z) : 1 - tailInt(-z))) < 1e-6, `normalTail(${z})`); }
   // every link / prerequisite / hint target exists, every op has 3 hints
   for (const a of Object.values(CODEX_ARTICLES)) for (const l of a.links) assert.ok(CODEX_ARTICLES[l], `dead codex link ${a.id} -> ${l}`);
   for (const op of CONTRACT_ORDER) {
@@ -482,4 +527,10 @@ console.log(`✓ Python 3 semantic fidelity: ${pyCases.length}/${pyCases.length}
   console.log(`✓ ACADEMY: ${ACADEMY_ORDER.length} primers, ${verified}/${total} self-check answers recomputed, worked examples verified, 0 dead links, 26×3 hint ladders`);
 }
 
-console.log('\nALL 26 CAMPAIGN CONTRACTS + CIPHER FORGE + 60s DRILL + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');
+// 33. Duel Mode (#duel= links, seeded identical challenges, Python solve, receipts, verdict ordering)
+{
+  const { verifyDuel } = await import('./verify_duel.mjs');
+  await verifyDuel();
+}
+
+console.log('\nALL 26 CAMPAIGN CONTRACTS + CIPHER FORGE + DUEL MODE + 60s DRILL + ONTOLOGY + DAILY BOUNTY + PYTHON 3 EXPLOITS PASSED 100% VERIFICATION.');

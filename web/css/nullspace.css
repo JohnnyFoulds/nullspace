@@ -2404,3 +2404,20 @@ button.cx-mini-bit:hover { border-color: var(--cyan); }
   font-family: var(--mono); font-size: 11px; color: var(--text); max-width: calc(100vw - 24px); flex-wrap: wrap;
 }
 .ns-update-toast strong { color: var(--amber); }
+
+/* Guided path */
+.guided-strip {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  border: 1px solid rgba(255, 176, 32, 0.45); background: rgba(255, 176, 32, 0.07);
+  border-radius: 5px; padding: 6px 8px; margin: 0 0 8px; font-family: var(--mono); font-size: 10.5px;
+}
+.guided-strip.off { border-style: dashed; background: none; padding: 3px 6px; }
+.guided-lbl { color: var(--amber); font-weight: 800; letter-spacing: 0.06em; }
+.guided-next { color: #e2e8f0; flex: 1; min-width: 140px; }
+.ac-continue {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  border: 1px solid rgba(16, 185, 129, 0.55); background: rgba(16, 185, 129, 0.08);
+  border-radius: 5px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; color: #a7f3d0;
+}
+.coach-toast { border-color: rgba(167, 139, 250, 0.7) !important; }
+.coach-toast .bt-kicker { color: #c4b5fd !important; }
