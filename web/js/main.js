@@ -168,6 +168,8 @@ codex.onClose = () => { renderPaper(); music.setContext(musicContextFor(appState
 codex.onOpen = () => music.setContext('academy');
 const music = new MusicDeck(audio);
 function musicContextFor(id) {
+  if (id === 'forged' && getContract(id)?.isDuel) return 'duel';
+  if (['walsh', 'audit', 'lean'].includes(id)) return 'finale';
   const tier = OP_TAXONOMY[id]?.tier ?? 1;
   return tier >= 3 ? 'lattice' : 'hunt';
 }
@@ -3388,6 +3390,16 @@ $('mixScore').addEventListener('input', e => {
   const v = Number(e.target.value);
   $('mixScoreV').textContent = `${v}%`;
   music.setVolume(v / 100);
+});
+music.onChange = ({ playing, mood, title, canSkip }) => {
+  const mEl = $('mixNowMood'), tEl = $('mixNowTitle'), nEl = $('btnMixNext');
+  if (mEl) mEl.textContent = playing ? `NOW · ${mood.toUpperCase()}` : 'SCORE';
+  if (tEl) tEl.textContent = playing && title ? title : 'STANDBY · PRESS SYNTH';
+  if (nEl) nEl.disabled = !canSkip;
+};
+$('btnMixNext').addEventListener('click', () => {
+  music.skip();
+  audio.playClick(620, 0.05);
 });
 $('btnSynth').addEventListener('click', () => {
   const on = audio.toggle();

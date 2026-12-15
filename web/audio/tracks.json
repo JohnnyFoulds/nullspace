@@ -1,1 +1,20 @@
-{ "tracks": { "academy": "./audio/academy.m4a", "hunt": "./audio/hunt.m4a", "lattice": "./audio/lattice.m4a" } }
+{
+  "tracks": {
+    "academy": ["./audio/academy.m4a", "./audio/academy2.m4a"],
+    "hunt": ["./audio/hunt.m4a", "./audio/hunt2.m4a", "./audio/hunt3.m4a"],
+    "lattice": ["./audio/lattice.m4a", "./audio/lattice2.m4a"],
+    "duel": ["./audio/duel.m4a", "./audio/hunt2.m4a"],
+    "finale": ["./audio/finale.m4a", "./audio/lattice.m4a"]
+  },
+  "titles": {
+    "./audio/academy.m4a": "Academy Terminal I",
+    "./audio/academy2.m4a": "Academy Terminal II",
+    "./audio/hunt.m4a": "Signal Hunt I",
+    "./audio/hunt2.m4a": "Signal Hunt II",
+    "./audio/hunt3.m4a": "Neon Cipher",
+    "./audio/lattice.m4a": "Deep Lattice",
+    "./audio/lattice2.m4a": "Shortest Vector",
+    "./audio/duel.m4a": "Duel Protocol",
+    "./audio/finale.m4a": "Sovereign Frontier"
+  }
+}

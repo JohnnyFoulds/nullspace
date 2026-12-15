@@ -82,7 +82,14 @@
         <span>AUDIO MIXER</span>
         <button id="btnMixReset" class="btn-ghost-sm">RESET</button>
       </div>
-      <label class="mix-row" title="Streamed adaptive score (academy / hunt / deep-lattice themes)"><span>SCORE</span><input type="range" id="mixScore" min="0" max="100" value="60"/><b id="mixScoreV">60%</b></label>
+      <div class="mix-now">
+        <div class="mix-now-meta">
+          <span class="mix-now-mood" id="mixNowMood">SCORE</span>
+          <span class="mix-now-title" id="mixNowTitle">STANDBY · PRESS SYNTH</span>
+        </div>
+        <button id="btnMixNext" class="btn-ghost-sm" title="Skip to next track in current mood" disabled>NEXT ⏭</button>
+      </div>
+      <label class="mix-row" title="Streamed adaptive 9-track score (academy / hunt / lattice / duel / finale)"><span>SCORE</span><input type="range" id="mixScore" min="0" max="100" value="60"/><b id="mixScoreV">60%</b></label>
       <label class="mix-row"><span>DRONE</span><input type="range" id="mixDrone" min="0" max="100" value="65"/><b id="mixDroneV">65%</b></label>
       <label class="mix-row"><span>ARP</span><input type="range" id="mixArp" min="0" max="100" value="70"/><b id="mixArpV">70%</b></label>
       <label class="mix-row"><span>RAIN</span><input type="range" id="mixRain" min="0" max="100" value="45"/><b id="mixRainV">45%</b></label>
