@@ -69,7 +69,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   // Streamed music: let the browser talk to the network directly (range requests, no caching)
-  if (/\/audio\/.*\.(m4a|mp3|ogg|opus|webm)$/.test(url.pathname)) return;
+  if (/\\/audio\\/.*\\.(m4a|mp3|ogg|opus|webm)$/.test(url.pathname)) return;
 
   // Page loads (any path / query / hash) -> the cached game shell, network as fallback
   if (req.mode === 'navigate') {

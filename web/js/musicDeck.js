@@ -86,12 +86,13 @@ export class MusicDeck {
     if (!next) return;
     const now = ctx.currentTime;
     if (this.current && this.current !== key) {
-      const prev = this.players.get(this.current);
+      const prevKey = this.current;
+      const prev = this.players.get(prevKey);
       if (prev) {
         prev.gain.gain.cancelScheduledValues(now);
         prev.gain.gain.setValueAtTime(Math.max(0.0001, prev.gain.gain.value), now);
         prev.gain.gain.exponentialRampToValueAtTime(0.0001, now + FADE_S);
-        setTimeout(() => { if (this.current !== key) return; prev.el.pause(); }, FADE_S * 1000 + 100);
+        setTimeout(() => { if (this.current !== prevKey) prev.el.pause(); }, FADE_S * 1000 + 100);
       }
     }
     this.current = key;
@@ -103,11 +104,11 @@ export class MusicDeck {
 
   stopAll() {
     const ctx = this.audio.ctx;
-    for (const p of this.players.values()) {
-      if (ctx) p.gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.3);
-      setTimeout(() => p.el.pause(), 900);
-    }
     this.current = null;
+    for (const [k, p] of this.players.entries()) {
+      if (ctx) p.gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.3);
+      setTimeout(() => { if (!this.enabled || this.current !== k) p.el.pause(); }, 900);
+    }
   }
 
   // Score playing => pull the procedural drone/arp back so the two don't fight; SFX stay untouched.
