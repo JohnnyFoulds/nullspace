@@ -2712,15 +2712,19 @@ function renderHistograms() {
 function syncLayoutModes() {
   const isCompact = appState.pocketPreview || window.innerWidth <= 960;
   const paperPane = document.querySelector('.panel-paper');
+  const viewportPane = document.querySelector('.panel-viewport');
   const probeDock = $('probeDock');
   const workbenchPane = document.querySelector('.panel-workbench');
   const patchView = $('patchbayView');
   const pyView = $('pythonView');
 
   appEl.classList.toggle('cinema-mode', appState.cinemaMode && !isCompact);
+  appEl.classList.toggle('mobile-cinema', appState.cinemaMode && isCompact);
+  appEl.dataset.mtab = appState.mobileTab;
   $('btnCinema').classList.toggle('active-cinema', appState.cinemaMode);
 
   if (!isCompact) {
+    viewportPane.classList.remove('hidden');
     paperPane.classList.toggle('hidden', appState.cinemaMode);
     workbenchPane.classList.toggle('hidden', appState.cinemaMode);
     probeDock.classList.remove('hidden');
@@ -2728,7 +2732,14 @@ function syncLayoutModes() {
       patchView.classList.toggle('hidden', appState.workbenchMode !== 'patchbay');
       pyView.classList.toggle('hidden', appState.workbenchMode !== 'python');
     }
+  } else if (appState.cinemaMode) {
+    viewportPane.classList.remove('hidden');
+    probeDock.classList.add('hidden');
+    paperPane.classList.add('hidden');
+    workbenchPane.classList.add('hidden');
   } else {
+    const hideViewport = appState.mobileTab === 'paper' || appState.mobileTab === 'python';
+    viewportPane.classList.toggle('hidden', hideViewport);
     probeDock.classList.toggle('hidden', appState.mobileTab !== 'probe');
     paperPane.classList.toggle('hidden', appState.mobileTab !== 'paper');
     const showWb = appState.mobileTab === 'patchbay' || appState.mobileTab === 'python';
@@ -3365,9 +3376,33 @@ $('btnDismissGuide').addEventListener('click', () => {
 });
 
 // 4-Bus Audio Mixer Popover
-$('btnMix').addEventListener('click', () => {
-  $('mixPopover').classList.toggle('hidden');
+function positionMixPopover() {
+  const pop = $('mixPopover');
+  const anchor = $('btnMix');
+  if (!pop || !anchor) return;
+  const r = anchor.getBoundingClientRect();
+  const top = Math.min(window.innerHeight - 260, Math.max(8, Math.round(r.bottom + 6)));
+  pop.style.top = `${top}px`;
+}
+function closeMixPopover() {
+  $('mixPopover')?.classList.add('hidden');
+}
+$('btnMix').addEventListener('click', e => {
+  e.stopPropagation();
+  const pop = $('mixPopover');
+  const opening = pop.classList.contains('hidden');
+  pop.classList.toggle('hidden');
+  if (opening) positionMixPopover();
   audio.playClick(540, 0.06);
+});
+$('btnMixClose')?.addEventListener('click', () => {
+  closeMixPopover();
+  audio.playClick(420, 0.05);
+});
+document.addEventListener('click', e => {
+  const pop = $('mixPopover');
+  if (!pop || pop.classList.contains('hidden')) return;
+  if (!pop.contains(e.target) && e.target !== $('btnMix')) closeMixPopover();
 });
 const wireMixSlider = (id, labelId, key) => {
   $(id).addEventListener('input', e => {
@@ -3430,14 +3465,25 @@ $('pythonEditor').addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); executePython(); }
 });
 document.querySelectorAll('.mnav-btn').forEach(btn => {
-  btn.addEventListener('click', () => { appState.mobileTab = btn.dataset.mtab; audio.playClick(500, 0.05); renderAll(); });
+  btn.addEventListener('click', () => {
+    appState.cinemaMode = false;
+    appState.mobileTab = btn.dataset.mtab;
+    if (btn.dataset.mtab === 'patchbay' || btn.dataset.mtab === 'python') appState.workbenchMode = btn.dataset.mtab;
+    audio.playClick(500, 0.05);
+    renderAll();
+  });
 });
 window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeMixPopover(); return; }
   if (document.activeElement === $('pythonEditor')) return;
   if (e.key === 'f' || e.key === 'F') { appState.cinemaMode = !appState.cinemaMode; renderAll(); }
   else if (e.key === 'm' || e.key === 'M') $('btnSynth').click();
 });
-window.addEventListener('resize', () => { syncLayoutModes(); scene3d.resize(); });
+window.addEventListener('resize', () => {
+  syncLayoutModes();
+  if (!$('mixPopover')?.classList.contains('hidden')) positionMixPopover();
+  scene3d.resize();
+});
 
 const initialForge = decodeForgePayload(window.location.hash);
 const initialDuel = decodeDuel(window.location.hash);

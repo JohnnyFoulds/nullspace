@@ -180,18 +180,18 @@ export class CipherForgeModal {
     const body = this.overlay.querySelector('#forgeBody');
     const fields = this.kind === 'xor'
       ? `
-        <label class="mix-row"><span>PLAINTEXT</span><input id="fgPlain" type="text" value="GHOST_SIGNAL_42" maxlength="18" class="forge-input"/></label>
-        <label class="mix-row"><span>XOR KEY (1-255)</span><input id="fgKey" type="number" min="1" max="255" value="165" class="forge-input"/></label>
+        <label class="forge-row"><span>PLAINTEXT</span><input id="fgPlain" type="text" value="GHOST_SIGNAL_42" maxlength="18" class="forge-input"/></label>
+        <label class="forge-row"><span>XOR KEY (1-255)</span><input id="fgKey" type="number" min="1" max="255" value="165" class="forge-input"/></label>
       `
       : this.kind === 'ecdsa'
       ? `
-        <label class="mix-row"><span>PRIVATE KEY d (mod 10007)</span><input id="fgD" type="number" min="2" max="10005" value="3141" class="forge-input"/></label>
-        <label class="mix-row"><span>REUSED NONCE k</span><input id="fgK" type="number" min="2" max="10005" value="2718" class="forge-input"/></label>
+        <label class="forge-row"><span>PRIVATE KEY d (mod 10007)</span><input id="fgD" type="number" min="2" max="10005" value="3141" class="forge-input"/></label>
+        <label class="forge-row"><span>REUSED NONCE k</span><input id="fgK" type="number" min="2" max="10005" value="2718" class="forge-input"/></label>
       `
       : `
-        <label class="mix-row"><span>PLAIN x₀ (0-65535)</span><input id="fgX0" type="number" min="1" max="65535" value="20053" class="forge-input"/></label>
-        <label class="mix-row"><span>PLAIN y₀ (0-65535)</span><input id="fgY0" type="number" min="1" max="65535" value="19532" class="forge-input"/></label>
-        <label class="mix-row"><span>SECRET KEY k₀</span><input id="fgKey" type="number" min="1" max="65535" value="31056" class="forge-input"/></label>
+        <label class="forge-row"><span>PLAIN x₀ (0-65535)</span><input id="fgX0" type="number" min="1" max="65535" value="20053" class="forge-input"/></label>
+        <label class="forge-row"><span>PLAIN y₀ (0-65535)</span><input id="fgY0" type="number" min="1" max="65535" value="19532" class="forge-input"/></label>
+        <label class="forge-row"><span>SECRET KEY k₀</span><input id="fgKey" type="number" min="1" max="65535" value="31056" class="forge-input"/></label>
       `;
 
     body.innerHTML = `
@@ -201,8 +201,8 @@ export class CipherForgeModal {
         <button class="filter-pill ${this.kind === 'ecdsa' ? 'active' : ''}" data-fk="ecdsa">ECDSA NONCE REUSE</button>
       </div>
       <div class="rig-bar" style="display:flex;flex-direction:column;gap:8px;">
-        <label class="mix-row"><span>CHALLENGE TITLE</span><input id="fgTitle" type="text" value="SYNDICATE VAULT" maxlength="22" class="forge-input"/></label>
-        <label class="mix-row"><span>AUTHOR CALLSIGN</span><input id="fgAuthor" type="text" value="RUNNER_01" maxlength="16" class="forge-input"/></label>
+        <label class="forge-row"><span>CHALLENGE TITLE</span><input id="fgTitle" type="text" value="SYNDICATE VAULT" maxlength="22" class="forge-input"/></label>
+        <label class="forge-row"><span>AUTHOR CALLSIGN</span><input id="fgAuthor" type="text" value="RUNNER_01" maxlength="16" class="forge-input"/></label>
         ${fields}
       </div>
       <div class="probe-actions">

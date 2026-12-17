@@ -9,7 +9,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="NULLSPACE" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>NULLSPACE // Cyberpunk Real-Math Cryptanalysis Deck</title>
   <meta name="theme-color" content="#05080f" />
   <link rel="stylesheet" href="./css/nullspace.css" />
@@ -80,7 +80,10 @@
     <div id="mixPopover" class="mix-popover hidden">
       <div class="mix-head">
         <span>AUDIO MIXER</span>
-        <button id="btnMixReset" class="btn-ghost-sm">RESET</button>
+        <div class="mix-head-actions">
+          <button id="btnMixReset" class="btn-ghost-sm">RESET</button>
+          <button id="btnMixClose" class="btn-ghost-sm" aria-label="Close audio mixer">✕</button>
+        </div>
       </div>
       <div class="mix-now">
         <div class="mix-now-meta">
@@ -161,13 +164,6 @@
             </div>
           </div>
 
-          <!-- Non-Intrusive First-Play 3-Step Guide (Auto-dismissible) -->
-          <div id="firstPlayGuide" class="first-guide hidden">
-            <span><strong>HOW TO SOLVE:</strong> 1) Compare intercepted byte <code>C[0]</code> vs target letter <code>'N'</code> below · 2) Flip each switch where the bits DIFFER so <code>C[0] ⊕ MASK = 'N'</code> · 3) Watch <code>NODE:79500</code> appear, then click <strong>VERIFY KEY</strong>!</span>
-            <button id="btnGuideAcademy" class="btn-ghost-sm guide-academy" title="Zero-prerequisite primers">NEW? START IN ACADEMY</button>
-            <button id="btnDismissGuide" class="btn-ghost-sm">GOT IT</button>
-          </div>
-
           <!-- Entropy Collapse Progress Strip -->
           <div class="entropy-bar-wrap">
             <div class="entropy-bar-track">
@@ -177,6 +173,15 @@
               <span id="entropyLabel">SIGNAL LOCK: 0%</span>
               <span id="breachBanner" class="breach-banner hidden">KEY RECOVERED // LOCK BREACHED</span>
             </div>
+          </div>
+        </div>
+
+        <!-- Non-Intrusive First-Play 3-Step Guide (In-flow so it never obscures the 3D hologram) -->
+        <div id="firstPlayGuide" class="first-guide hidden">
+          <span class="first-guide-copy"><strong>HOW TO SOLVE:</strong> 1) Compare intercepted byte <code>C[0]</code> vs target letter <code>'N'</code> below · 2) Flip each switch where the bits DIFFER so <code>C[0] ⊕ MASK = 'N'</code> · 3) Watch <code>NODE:79500</code> appear, then click <strong>VERIFY KEY</strong>!</span>
+          <div class="first-guide-actions">
+            <button id="btnGuideAcademy" class="btn-ghost-sm guide-academy" title="Zero-prerequisite primers">NEW? START IN ACADEMY</button>
+            <button id="btnDismissGuide" class="btn-ghost-sm">GOT IT</button>
           </div>
         </div>
 
